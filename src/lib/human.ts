@@ -38,7 +38,8 @@ export const RIGHT = {
   wrist: [0.53, 1.375, 0.16] as V,
 }
 
-export function humanSDF(x: number, y: number, z: number) {
+/** `whole` gives both arms, for the silhouettes; otherwise the right forearm is missing. */
+export function humanSDF(x: number, y: number, z: number, whole = false, coat = whole) {
   const ax = Math.abs(x)
   let d = ellipsoid(ax, y, z, [0, 1.645, 0.005], [0.083, 0.118, 0.1])
   d = smin(d, ellipsoid(ax, y, z, [0, 1.575, 0.035], [0.058, 0.07, 0.062]), 0.04)
@@ -55,10 +56,15 @@ export function humanSDF(x: number, y: number, z: number) {
   leg = smin(leg, cone(ax, y, z, [0.115, 0.28, -0.018], [0.12, 0.08, -0.012], 0.054, 0.033), 0.04)
   leg = smin(leg, cone(ax, y, z, [0.12, 0.045, -0.04], [0.138, 0.032, 0.12], 0.04, 0.03), 0.04)
   d = smin(d, leg, 0.045)
-  if (x < 0) {
-    // relaxed left arm
-    let arm = cone(ax, y, z, [0.205, 1.385, -0.002], [0.285, 1.12, -0.015], 0.056, 0.042)
-    arm = smin(arm, cone(ax, y, z, [0.285, 1.11, -0.015], [0.345, 0.88, 0.035], 0.044, 0.028), 0.03)
+  if (x < 0 || whole) {
+    // relaxed arm
+    let arm = cone(ax, y, z, [0.205, 1.385, -0.002], coat ? [0.262, 1.12, -0.015] : [0.285, 1.12, -0.015], 0.056, 0.042)
+    arm = smin(arm, cone(ax, y, z, coat ? [0.262, 1.11, -0.015] : [0.285, 1.11, -0.015], coat ? [0.285, 0.88, 0.035] : [0.345, 0.88, 0.035], 0.044, 0.028), 0.03)
+    // the silhouettes wear a long coat: they read as people, not mannequins
+    if (coat) {
+      d = smin(d, smin(arm, ellipsoid(ax, y, z, [0.29, 0.8, 0.052], [0.026, 0.075, 0.036]), 0.03), 0.05)
+      return smin(d, cone(ax, y, z * 1.25, [0, 1.2, 0], [0, 0.5, -0.01], 0.15, 0.205), 0.06)
+    }
     arm = smin(arm, ellipsoid(ax, y, z, [0.364, 0.8, 0.052], [0.028, 0.075, 0.038]), 0.03)
     arm = smin(arm, cone(ax, y, z, [0.352, 0.82, 0.07], [0.342, 0.76, 0.095], 0.016, 0.012), 0.015)
     arm = smin(arm, cone(ax, y, z, [0.37, 0.75, 0.055], [0.372, 0.69, 0.07], 0.024, 0.012), 0.02)
@@ -71,12 +77,13 @@ export function humanSDF(x: number, y: number, z: number) {
   return d
 }
 
-let cached: BufferGeometry | null = null
+const cached: Record<string, BufferGeometry> = {}
 
 /** Meshes the field once; later callers share the result. */
-export function humanGeometry(step = 0.0155): BufferGeometry {
-  if (cached) return cached
-  const min: V = [-0.45, -0.03, -0.16]
+export function humanGeometry(step = 0.0155, whole = false, coat = whole): BufferGeometry {
+  const name = `${step}${whole}${coat}`
+  if (cached[name]) return cached[name]
+  const min: V = [-0.46, -0.03, -0.18]
   const max: V = [0.48, 1.82, 0.2]
   const n = [0, 1, 2].map((i) => Math.ceil((max[i] - min[i]) / step) + 1)
   const [nx, ny, nz] = n
@@ -84,7 +91,7 @@ export function humanGeometry(step = 0.0155): BufferGeometry {
   const at = (i: number, j: number, k: number) => i + nx * (j + ny * k)
   for (let k = 0; k < nz; k++)
     for (let j = 0; j < ny; j++)
-      for (let i = 0; i < nx; i++) field[at(i, j, k)] = humanSDF(min[0] + i * step, min[1] + j * step, min[2] + k * step)
+      for (let i = 0; i < nx; i++) field[at(i, j, k)] = humanSDF(min[0] + i * step, min[1] + j * step, min[2] + k * step, whole, coat)
 
   const vertex = new Int32Array(nx * ny * nz).fill(-1)
   const pos: number[] = []
@@ -118,9 +125,9 @@ export function humanGeometry(step = 0.0155): BufferGeometry {
         vertex[at(i, j, k)] = pos.length / 3
         pos.push(x, y, z)
         const g = new Vector3(
-          humanSDF(x + h, y, z) - humanSDF(x - h, y, z),
-          humanSDF(x, y + h, z) - humanSDF(x, y - h, z),
-          humanSDF(x, y, z + h) - humanSDF(x, y, z - h),
+          humanSDF(x + h, y, z, whole, coat) - humanSDF(x - h, y, z, whole, coat),
+          humanSDF(x, y + h, z, whole, coat) - humanSDF(x, y - h, z, whole, coat),
+          humanSDF(x, y, z + h, whole, coat) - humanSDF(x, y, z - h, whole, coat),
         ).normalize()
         nor.push(g.x, g.y, g.z)
       }
@@ -145,7 +152,7 @@ export function humanGeometry(step = 0.0155): BufferGeometry {
   g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3))
   g.setIndex(idx)
   g.computeBoundingSphere()
-  cached = g
+  cached[name] = g
   return g
 }
 

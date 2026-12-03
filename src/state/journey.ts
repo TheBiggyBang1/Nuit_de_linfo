@@ -2,6 +2,7 @@
  * Per-frame journey state. Deliberately outside React: it changes every frame and is
  * read inside useFrame. Anything that should re-render UI lives in `store.ts` instead.
  */
+import { actAt } from '@/config/acts'
 import { CHAPTERS, CHAPTER_RANGE } from '@/config/chapters'
 import { clamp01, damp } from '@/lib/math'
 
@@ -14,6 +15,8 @@ export const journey = {
   chapter: 0,
   /** Progress inside the active chapter. */
   t: 0,
+  /** Act of the active chapter: which place the visitor is in. */
+  act: 0,
   /** Progress inside every chapter, clamped. */
   local: new Float32Array(CHAPTERS.length),
   /** Opening reveal, 0 = black, 1 = Earth and stars present. */
@@ -36,6 +39,7 @@ function resolve() {
   }
   journey.chapter = c
   journey.t = journey.local[c]
+  journey.act = actAt(c, journey.t)
   journey.year = yearAt(c, journey.t)
 }
 

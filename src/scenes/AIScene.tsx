@@ -1,133 +1,55 @@
 /**
- * Exhibition 01. A small layered network is trained, then grows into an interconnected
- * intelligence that sends knowledge outward to learners around the hall.
+ * Exhibition 01. A small layered network stands on dark water like a lantern. When time turns,
+ * the same points become a mind the size of the sky, and threads of it reach every lamp below.
  * All motion happens on the GPU; the CPU only moves a handful of uniforms.
  */
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  CylinderGeometry,
-  DoubleSide,
-  InstancedMesh,
-  Matrix4,
-  ShaderMaterial,
-  Vector3,
-  type Group,
-} from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, InstancedMesh, Object3D, ShaderMaterial, Vector3, type Group } from 'three'
+import { Visitor } from '@/components/three/Visitor'
+import { ripples } from '@/components/three/Water'
 import { HALL_POSITION, THEMES } from '@/config/world'
 import { useDisposable, useExhibit, useQuality } from '@/hooks/three'
-import { SPRITE_FRAGMENT } from '@/lib/glsl'
-import { rng, smooth } from '@/lib/math'
+import { AIR, AIR_GLSL } from '@/lib/air'
+import { NOISE, SPRITE_FRAGMENT } from '@/lib/glsl'
+import { lerp, rng, smooth } from '@/lib/math'
+import { mood } from '@/lib/theme'
+import { journey } from '@/state/journey'
 
-const LAYERS = [5, 8, 9, 8, 4]
-const CENTER_Y = 5.8
-const LEARNERS = 30
+const A = new Color(THEMES.ai.accent)
+const B = new Color(THEMES.ai.accent2)
 
-/** Vertex code shared by nodes, edges and particles: one morph, one growth rule. */
-const MORPH = /* glsl */ `
-uniform float uMorph, uGrow, uTime;
-vec3 place(vec3 a, vec3 b, float seed){
-  float k = smoothstep(0., 1., clamp(uMorph * 1.6 - seed * .6, 0., 1.));
-  vec3 p = mix(a, b, k);
-  float swirl = sin(k * 3.14159) * .9;
-  p.xz = mat2(cos(swirl), -sin(swirl), sin(swirl), cos(swirl)) * p.xz;
-  return p + vec3(sin(uTime * .7 + seed * 50.), cos(uTime * .6 + seed * 70.), sin(uTime * .5 + seed * 30.)) * .045;
-}
-`
+// ── past: the layered network, as architecture ────────────────────────────────
+const LAYERS = [7, 10, 13, 10, 6]
+const NET_Y = 8.6
 
-function buildNetwork(density: number) {
-  const r = rng(2012)
-  const a: Vector3[] = []
-  const b: Vector3[] = []
-  const birth: number[] = []
-  const layerOf: number[] = []
-
-  LAYERS.forEach((count, l) => {
-    for (let i = 0; i < count; i++) {
-      a.push(new Vector3((l - (LAYERS.length - 1) / 2) * 2.15, (i - (count - 1) / 2) * 0.86, (r() - 0.5) * 0.5))
-      birth.push(0.02 + (l / LAYERS.length) * 0.16 + r() * 0.03)
-      layerOf.push(l)
-    }
-  })
-  const simple = a.length
-  const total = Math.round(simple + 520 * density)
-  for (let i = simple; i < total; i++) {
-    const parent = a[Math.floor(r() * simple)]
-    a.push(parent.clone().add(new Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.5)))
-    birth.push(0.3 + 0.7 * ((i - simple) / (total - simple)))
-    layerOf.push(-1)
-  }
-  // two lobes with folded, hollow-ish surfaces: a brain seen as a constellation
-  for (let i = 0; i < total; i++) {
-    const side = i % 2 ? 1 : -1
-    const y = 1 - ((i + 0.5) / total) * 2
-    const phi = i * 2.399963
-    const rad = Math.sqrt(1 - y * y)
-    const d = new Vector3(Math.cos(phi) * rad, y, Math.sin(phi) * rad)
-    const fold = 1 + 0.1 * Math.sin(d.x * 9 + d.y * 7) * Math.cos(d.z * 8)
-    const depth = (r() < 0.72 ? 0.93 + r() * 0.07 : 0.35 + r() * 0.55) * fold
-    const p = new Vector3(Math.abs(d.x) * 2.5 * side, d.y * 2.5 + 0.25, d.z * 3.4).multiplyScalar(depth)
-    p.x += side * 0.28
-    if (p.y < -1.2) p.y = -1.2 - (p.y + 1.2) * 0.2 - r() * 0.5
-    b.push(p)
-  }
-
-  const edges: [number, number][] = []
-  const firstOf: number[] = []
-  LAYERS.reduce((acc, n, l) => ((firstOf[l] = acc), acc + n), 0)
-  for (let l = 0; l < LAYERS.length - 1; l++)
-    for (let i = 0; i < LAYERS[l]; i++) for (let j = 0; j < LAYERS[l + 1]; j++) edges.push([firstOf[l] + i, firstOf[l + 1] + j])
-  for (let i = simple; i < total; i++) {
-    const near: [number, number][] = []
-    for (let j = 0; j < i; j++) {
-      const d = b[i].distanceToSquared(b[j])
-      if (d < 1.5) near.push([d, j])
-    }
-    near.sort((x, z) => x[0] - z[0])
-    for (const [, j] of near.slice(0, 3)) edges.push([i, j])
-  }
-  return { a, b, birth, edges, simple, total, r }
+function useNetwork() {
+  return useMemo(() => {
+    const r = rng(2012)
+    const nodes: Vector3[] = []
+    const first: number[] = []
+    LAYERS.forEach((count, l) => {
+      first.push(nodes.length)
+      for (let i = 0; i < count; i++)
+        nodes.push(new Vector3((l - 2) * 6.2, NET_Y + (i - (count - 1) / 2) * 1.35, (r() - 0.5) * 3 + Math.sin(i * 1.7 + l) * 1.2))
+    })
+    const edges: [number, number][] = []
+    for (let l = 0; l < LAYERS.length - 1; l++)
+      for (let i = 0; i < LAYERS[l]; i++) for (let j = 0; j < LAYERS[l + 1]; j++) if (r() < 0.82) edges.push([first[l] + i, first[l + 1] + j])
+    return { nodes, edges, r }
+  }, [])
 }
 
-const flat = (list: Vector3[]) => new Float32Array(list.flatMap((p) => [p.x, p.y, p.z]))
-
-export function AIScene() {
-  const { particles } = useQuality()
+function Network() {
   const dpr = useThree((s) => s.viewport.dpr)
-  const accent = useMemo(() => new Color(THEMES.ai.accent), [])
-  const accent2 = useMemo(() => new Color(THEMES.ai.accent2), [])
-  const spin = useRef<Group>(null)
-  const beams = useRef<InstancedMesh>(null)
-  const net = useMemo(() => buildNetwork(particles), [particles])
-
-  const uniforms = useMemo(
-    () => ({
-      uMorph: { value: 0 },
-      uGrow: { value: 0 },
-      uTime: { value: 0 },
-      uPulse: { value: 0 },
-      uReach: { value: 0 },
-      uDpr: { value: 1 },
-      uA: { value: accent },
-      uB: { value: accent2 },
-    }),
-    [accent, accent2],
-  )
-
-  // ── nodes ──
-  const nodes = useDisposable(() => {
+  const { nodes, edges, r } = useNetwork()
+  const uniforms = useMemo(() => ({ ...AIR, uTime: { value: 0 }, uGrow: { value: 0 }, uPulse: { value: 0 }, uDpr: { value: 1 }, uA: { value: A }, uB: { value: B } }), [])
+  const nodeGeometry = useDisposable(() => {
     const g = new BufferGeometry()
-    g.setAttribute('position', new BufferAttribute(flat(net.a), 3))
-    g.setAttribute('aB', new BufferAttribute(flat(net.b), 3))
-    g.setAttribute('aBirth', new BufferAttribute(new Float32Array(net.birth), 1))
-    g.setAttribute('aSeed', new BufferAttribute(new Float32Array(net.total).map((_, i) => (i * 0.6180339) % 1), 1))
-    g.setAttribute('aBig', new BufferAttribute(new Float32Array(net.total).map((_, i) => (i < net.simple ? 1 : 0)), 1))
+    g.setAttribute('position', new BufferAttribute(new Float32Array(nodes.flatMap((n) => n.toArray())), 3))
+    g.setAttribute('aSeed', new BufferAttribute(new Float32Array(nodes.map(() => r())), 1))
     return g
-  }, [net])
+  }, [nodes])
   const nodeMaterial = useDisposable(
     () =>
       new ShaderMaterial({
@@ -137,45 +59,33 @@ export function AIScene() {
         blending: AdditiveBlending,
         toneMapped: false,
         vertexShader: /* glsl */ `
-          ${MORPH}
-          attribute vec3 aB; attribute float aBirth, aSeed, aBig; uniform float uDpr, uPulse; uniform vec3 uA, uB;
-          varying vec3 vColor; varying float vAlpha;
+          ${AIR_GLSL}
+          attribute float aSeed; uniform float uTime, uGrow, uPulse, uDpr; uniform vec3 uA, uB; varying vec3 vColor; varying float vAlpha;
           void main(){
-            float on = smoothstep(aBirth - .04, aBirth + .04, uGrow);
-            vec4 mv = modelViewMatrix * vec4(place(position, aB, aSeed), 1.);
-            gl_Position = projectionMatrix * mv;
-            // activations sweep left to right through the layered network
-            float wave = pow(max(.5 + .5 * sin(uTime * 2.2 - position.x * 1.1 + aSeed * 2.), 0.), 6.);
-            float big = mix(.44, 1., aBig * (1. - uMorph * .62));
-            vColor = mix(uA, uB, aSeed) * (1. + wave * uPulse * 1.6);
-            vAlpha = on;
-            gl_PointSize = on * big * (1. + wave * .35) * 520. / -mv.z * uDpr * .62;
+            vec4 mv = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mv;
+            float born = smoothstep(0., .12, uGrow * 1.15 - (position.x + 13.) / 26. * .8 - aSeed * .12);
+            float wave = pow(max(.5 + .5 * sin(uTime * 1.5 - position.x * .34 + aSeed * 1.4), 0.), 8.);
+            vColor = mix(uA, vec3(1.), .25 + wave * .6) * (.55 + wave * uPulse * 2.6);
+            vAlpha = born * airFade(mv.xyz);
+            gl_PointSize = born * (1. + wave * uPulse * .7) * 1250. / -mv.z * uDpr;
           }`,
         fragmentShader: SPRITE_FRAGMENT,
       }),
     [uniforms],
   )
-
-  // ── connections ──
-  const edges = useDisposable(() => {
-    const n = net.edges.length
-    const A = new Float32Array(n * 6)
-    const B = new Float32Array(n * 6)
-    const meta = new Float32Array(n * 8)
-    net.edges.forEach(([i, j], k) => {
-      ;[i, j].forEach((id, e) => {
-        A.set(net.a[id].toArray(), (k * 2 + e) * 3)
-        B.set(net.b[id].toArray(), (k * 2 + e) * 3)
-        // u along edge, node seed, birth, edge seed
-        meta.set([e, (id * 0.6180339) % 1, Math.max(net.birth[i], net.birth[j]), (k * 0.754877) % 1], (k * 2 + e) * 4)
-      })
+  const edgeGeometry = useDisposable(() => {
+    const p = new Float32Array(edges.length * 6)
+    const m = new Float32Array(edges.length * 4)
+    edges.forEach(([i, j], k) => {
+      p.set([...nodes[i].toArray(), ...nodes[j].toArray()], k * 6)
+      const s = (k * 0.754877) % 1
+      m.set([0, s, 1, s], k * 4)
     })
     const g = new BufferGeometry()
-    g.setAttribute('position', new BufferAttribute(A, 3))
-    g.setAttribute('aB', new BufferAttribute(B, 3))
-    g.setAttribute('aMeta', new BufferAttribute(meta, 4))
+    g.setAttribute('position', new BufferAttribute(p, 3))
+    g.setAttribute('aMeta', new BufferAttribute(m, 2))
     return g
-  }, [net])
+  }, [nodes, edges])
   const edgeMaterial = useDisposable(
     () =>
       new ShaderMaterial({
@@ -184,145 +94,292 @@ export function AIScene() {
         depthWrite: false,
         blending: AdditiveBlending,
         toneMapped: false,
-        vertexShader: /* glsl */ `
-          ${MORPH}
-          attribute vec3 aB; attribute vec4 aMeta; varying float vU, vOn, vSeed;
-          void main(){
-            vU = aMeta.x; vSeed = aMeta.w;
-            vOn = smoothstep(aMeta.z + .0, aMeta.z + .12, uGrow);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(place(position, aB, aMeta.y), 1.);
-          }`,
+        vertexShader: `${AIR_GLSL} attribute vec2 aMeta; uniform float uGrow; varying float vU, vS, vOn, vFade;
+          void main(){ vU = aMeta.x; vS = aMeta.y; vec4 mv = modelViewMatrix * vec4(position, 1.); vFade = airFade(mv.xyz); gl_Position = projectionMatrix * mv;
+            vOn = smoothstep(0., .15, uGrow * 1.15 - (position.x + 13.) / 26. * .8 - .08); }`,
         fragmentShader: /* glsl */ `
-          uniform vec3 uA, uB; uniform float uTime, uPulse; varying float vU, vOn, vSeed;
+          uniform vec3 uA, uB; uniform float uTime, uPulse; varying float vU, vS, vOn, vFade;
           void main(){
-            float head = fract(uTime * (.22 + vSeed * .3) + vSeed * 7.);
-            float d = vU - head;
-            float pulse = smoothstep(.05, 0., abs(d)) + smoothstep(-.28, 0., d) * step(d, 0.) * .4;
-            pulse *= step(vSeed, .35 + uPulse * .5) * uPulse;
-            vec3 c = mix(uA, uB, vU) * (.2 + pulse * 2.4);
-            gl_FragColor = vec4(c, (.28 + pulse) * vOn);
+            float d = fract(vU - uTime * (.16 + vS * .22) + vS * 7.);
+            float pulse = smoothstep(.22, 0., d) * step(vS, .3 + uPulse * .4) * uPulse;
+            gl_FragColor = vec4(mix(uA * .5, uB, pulse) * (.55 + pulse * 3.4), vOn * vFade * (.6 + pulse));
           }`,
       }),
     [uniforms],
   )
-
-  // ── knowledge reaching learners ──
-  const learners = useMemo(
-    () =>
-      Array.from({ length: LEARNERS }, (_, i) => {
-        const a = (i / LEARNERS) * Math.PI * 2
-        const rad = i % 3 === 0 ? 8.6 : i % 3 === 1 ? 10.6 : 12.6
-        return new Vector3(Math.cos(a) * rad, 0.1 - CENTER_Y, Math.sin(a) * rad)
-      }),
-    [],
+  useFrame(() => {
+    const t = journey.t
+    uniforms.uTime.value = journey.time
+    uniforms.uDpr.value = dpr
+    uniforms.uGrow.value = smooth(0.03, 0.2, t)
+    uniforms.uPulse.value = 0.35 * smooth(0.12, 0.2, t) + 0.65 * smooth(0.3, 0.42, t)
+  })
+  return (
+    <>
+      <lineSegments geometry={edgeGeometry} material={edgeMaterial} frustumCulled={false} />
+      <points geometry={nodeGeometry} material={nodeMaterial} frustumCulled={false} />
+    </>
   )
-  const arcs = useDisposable(() => {
-    const SEG = 36
+}
+
+// ── future: the mind ──────────────────────────────────────────────────────────
+/** A folded, two-lobed surface with a hollow core, in unit space. */
+function brainPoint(i: number, n: number, r: () => number, out: Vector3) {
+  const side = i % 2 ? 1 : -1
+  const y = 1 - ((i + 0.5) / n) * 2
+  const phi = i * 2.399963
+  const q = Math.sqrt(1 - y * y)
+  const x = Math.cos(phi) * q
+  const z = Math.sin(phi) * q
+  const fold = 1 + 0.07 * Math.sin(x * 11 + y * 9 + Math.sin(z * 7) * 2) * Math.cos(z * 12 + x * 4)
+  const u = r()
+  const depth = (u < 0.8 ? 0.9 + r() * 0.1 : 0.2 + r() * 0.65) * fold
+  out.set(Math.abs(x) * 0.78 * side + side * 0.1, y * 0.74, z * 1.06).multiplyScalar(depth)
+  if (out.y < -0.34) out.y = -0.34 + (out.y + 0.34) * 0.35
+  return out
+}
+
+function Mind({ reach }: { reach: { value: number } }) {
+  const { particles } = useQuality()
+  const dpr = useThree((s) => s.viewport.dpr)
+  const spin = useRef<Group>(null)
+  const uniforms = useMemo(() => ({ ...AIR, uTime: { value: 0 }, uForm: { value: 0 }, uPulse: { value: 0 }, uDpr: { value: 1 }, uA: { value: A }, uB: { value: B } }), [])
+  const cloud = useDisposable(() => {
+    const n = Math.round(60000 * particles)
+    const r = rng(2046)
+    const pos = new Float32Array(n * 3)
+    const seed = new Float32Array(n * 2)
+    const v = new Vector3()
+    for (let i = 0; i < n; i++) {
+      brainPoint(i, n, r, v)
+      pos.set([v.x, v.y, v.z], i * 3)
+      seed.set([r(), Math.pow(r(), 6)], i * 2)
+    }
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(pos, 3))
+    g.setAttribute('aSeed', new BufferAttribute(seed, 2))
+    return g
+  }, [particles])
+  const FORM = /* glsl */ `
+    uniform float uTime, uForm, uPulse, uDpr; uniform vec3 uA, uB;
+    float spark(vec3 p){
+      // thoughts: bright fronts that wander across the folds
+      float a = vnoise(p * 2.6 + vec3(0., uTime * .22, uTime * .1));
+      float b = vnoise(p * 5.2 - vec3(uTime * .3, 0., 0.));
+      return smoothstep(.5, .78, a) * smoothstep(.42, .7, b);
+    }
+    vec3 form(vec3 p, float s){
+      float k = smoothstep(0., 1., clamp(uForm * 1.7 - s * .7, 0., 1.));
+      // gathers out of a spiral of drifting light
+      float a = atan(p.z, p.x) + (1. - k) * (3.5 + s * 2.);
+      float rad = length(p.xz) * mix(2.6 + s * 2.2, 1., k);
+      vec3 q = vec3(cos(a) * rad, p.y * mix(.12, 1., k) - (1. - k) * .25, sin(a) * rad);
+      return mix(q, p, k * k) * (1. + .012 * sin(uTime * .5 + p.y * 6.));
+    }`
+  const cloudMaterial = useDisposable(
+    () =>
+      new ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        toneMapped: false,
+        vertexShader: /* glsl */ `
+          ${NOISE}${AIR_GLSL}${FORM}
+          attribute vec2 aSeed; varying vec3 vColor; varying float vAlpha;
+          void main(){
+            vec3 p = form(position, aSeed.x);
+            vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
+            float f = spark(position);
+            vec3 n = normalize(mat3(modelViewMatrix) * position);
+            float rim = pow(1. - abs(dot(n, normalize(-mv.xyz))), 1.5);
+            vColor = mix(mix(uA * vec3(.5, .65, 1.), uB, aSeed.x * .7 + f * .3), vec3(1., .93, .82), f * .65) * (.34 + rim * .9 + f * 3. * uPulse);
+            vAlpha = (.28 + aSeed.y * .7) * smoothstep(0., .25, uForm) * airFade(mv.xyz);
+            gl_PointSize = (.5 + aSeed.y * 2.2 + f * .8) * 190. / -mv.z * uDpr;
+            vAlpha *= min(1., gl_PointSize / (1.2 * uDpr)); gl_PointSize = max(gl_PointSize, 1.2 * uDpr);
+          }`,
+        fragmentShader: SPRITE_FRAGMENT,
+      }),
+    [uniforms],
+  )
+  const fibers = useDisposable(() => {
+    const count = Math.round(900 * Math.max(0.5, particles))
+    const r = rng(77)
+    const pts: Vector3[] = []
+    for (let i = 0; i < count; i++) pts.push(brainPoint(i, count, r, new Vector3()))
     const pos: number[] = []
     const meta: number[] = []
-    learners.forEach((l, i) => {
-      const start = l.clone().normalize().multiplyScalar(2.2).setY(0.4)
-      const mid = l.clone().multiplyScalar(0.62).setY(2.6 + (i % 4) * 0.5)
-      const at = (u: number) =>
-        new Vector3()
-          .addScaledVector(start, (1 - u) * (1 - u))
-          .addScaledVector(mid, 2 * u * (1 - u))
-          .addScaledVector(l, u * u)
+    for (let i = 0; i < count; i++) {
+      const near = pts
+        .map((p, j) => [p.distanceToSquared(pts[i]), j] as const)
+        .filter(([d, j]) => j > i && d < 0.08)
+        .sort((x, y) => x[0] - y[0])
+        .slice(0, 4)
+      for (const [, j] of near) {
+        const s = r()
+        pos.push(...pts[i].toArray(), ...pts[j].toArray())
+        meta.push(0, s, 1, s)
+      }
+    }
+    const g = new BufferGeometry()
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
+    g.setAttribute('aMeta', new BufferAttribute(new Float32Array(meta), 2))
+    return g
+  }, [particles])
+  const fiberMaterial = useDisposable(
+    () =>
+      new ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        toneMapped: false,
+        vertexShader: `${NOISE}${AIR_GLSL}${FORM} attribute vec2 aMeta; varying float vU, vS, vF, vFade;
+          void main(){ vU = aMeta.x; vS = aMeta.y; vF = spark(position); vec4 mv = modelViewMatrix * vec4(form(position, .4), 1.); vFade = airFade(mv.xyz); gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `uniform vec3 uA, uB; uniform float uTime, uPulse, uForm; varying float vU, vS, vF, vFade;
+          void main(){ float d = fract(vU - uTime * (.3 + vS * .5) + vS * 9.); float pulse = smoothstep(.3, 0., d) * step(vS, .4);
+            gl_FragColor = vec4(mix(uA, uB, vS) * (.16 + vF * 1.4 + pulse * 1.8 * uPulse), (.5 + pulse) * smoothstep(.75, 1., uForm) * vFade); }`,
+      }),
+    [uniforms],
+  )
+
+  // threads of knowledge, from the mind down to every lamp
+  const threads = useDisposable(() => {
+    const SEG = 30
+    const pos: number[] = []
+    const meta: number[] = []
+    LAMPS.forEach((l, i) => {
+      if (i % 2) return
+      const from = new Vector3(l.x * 0.16, MIND_Y - 7, MIND_Z + l.z * 0.08)
+      const mid = new Vector3(l.x * 0.75, MIND_Y - 13, (MIND_Z + l.z) * 0.5)
+      const to = new Vector3(l.x, 0.9, l.z)
+      const at = (u: number) => new Vector3().addScaledVector(from, (1 - u) ** 2).addScaledVector(mid, 2 * u * (1 - u)).addScaledVector(to, u * u)
       for (let k = 0; k < SEG; k++)
         for (const u of [k / SEG, (k + 1) / SEG]) {
           pos.push(...at(u).toArray())
-          meta.push(u, i / LEARNERS)
+          meta.push(u, (i * 0.618) % 1)
         }
     })
     const g = new BufferGeometry()
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3))
     g.setAttribute('aMeta', new BufferAttribute(new Float32Array(meta), 2))
     return g
-  }, [learners])
-  const arcMaterial = useDisposable(
+  }, [])
+  const threadMaterial = useDisposable(
     () =>
       new ShaderMaterial({
-        uniforms,
+        uniforms: { ...uniforms, uReach: reach },
         transparent: true,
         depthWrite: false,
         blending: AdditiveBlending,
         toneMapped: false,
-        vertexShader: `attribute vec2 aMeta; varying vec2 vM; void main(){ vM = aMeta; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-        fragmentShader: /* glsl */ `
-          uniform vec3 uA, uB; uniform float uTime, uReach; varying vec2 vM;
-          void main(){
-            float drawn = step(vM.x, uReach * 1.7 - fract(vM.y * 7.) * .7);
-            float d = fract(vM.x - uTime * .22 + vM.y * 5.);
-            float pulse = smoothstep(.16, 0., d);
-            gl_FragColor = vec4(mix(uB, vec3(1.), pulse * .6) * (.4 + pulse * 2.2), drawn * (.22 + pulse));
-          }`,
+        vertexShader: `${AIR_GLSL} attribute vec2 aMeta; varying vec2 vM; varying float vFade; void main(){ vM = aMeta; vec4 mv = modelViewMatrix * vec4(position, 1.); vFade = airFade(mv.xyz); gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `uniform vec3 uA, uB; uniform float uTime, uReach; varying vec2 vM; varying float vFade;
+          void main(){ float drawn = step(vM.x, uReach * 1.6 - vM.y * .6); float d = fract(vM.x - uTime * .12 + vM.y * 5.); float p = smoothstep(.1, 0., d);
+            gl_FragColor = vec4(mix(uA, vec3(1., .92, .8), p) * (.1 + p * 2.4), drawn * vFade * (.4 + p)); }`,
       }),
-    [uniforms],
+    [uniforms, reach],
   )
-  const beamGeometry = useDisposable(() => new CylinderGeometry(0.16, 0.3, 2.6, 16, 1, true).translate(0, 1.3, 0), [])
-  const beamMaterial = useDisposable(
-    () =>
-      new ShaderMaterial({
-        uniforms,
-        transparent: true,
-        depthWrite: false,
-        side: DoubleSide,
-        blending: AdditiveBlending,
-        toneMapped: false,
-        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }`,
-        fragmentShader: `uniform vec3 uB; uniform float uReach; varying vec2 vUv; void main(){ gl_FragColor = vec4(uB * 1.4, pow(max(1. - vUv.y, 0.), 2.2) * .7 * smoothstep(.55, 1., uReach)); }`,
-      }),
-    [uniforms],
-  )
-  useLayoutEffect(() => {
-    const m = new Matrix4()
-    learners.forEach((l, i) => beams.current?.setMatrixAt(i, m.makeTranslation(l.x, l.y, l.z)))
-    if (beams.current) beams.current.instanceMatrix.needsUpdate = true
-  }, [learners])
 
-  const group = useExhibit('ai', ({ t, time, dt }) => {
-    uniforms.uTime.value = time
+  useFrame((_, dt) => {
+    const t = journey.t
+    uniforms.uTime.value = journey.time
     uniforms.uDpr.value = dpr
-    uniforms.uMorph.value = smooth(0.45, 0.64, t)
-    uniforms.uGrow.value = 0.24 * smooth(0.05, 0.2, t) + 0.06 * smooth(0.35, 0.45, t) + 0.72 * smooth(0.47, 0.72, t)
-    uniforms.uPulse.value = 0.25 * smooth(0.14, 0.2, t) + 0.75 * smooth(0.34, 0.6, t)
-    uniforms.uReach.value = smooth(0.64, 0.84, t)
-    if (spin.current) {
-      const k = smooth(0.45, 0.62, t)
-      spin.current.rotation.y += dt * 0.12 * k
-      if (k < 0.01) spin.current.rotation.y = Math.sin(time * 0.15) * 0.14
-    }
+    uniforms.uForm.value = smooth(0.51, 0.68, t)
+    uniforms.uPulse.value = smooth(0.6, 0.74, t)
+    if (spin.current) spin.current.rotation.y += dt * 0.05 * journey.motion
   })
-
   return (
-    <group ref={group} position={HALL_POSITION.ai}>
-      <group position-y={CENTER_Y}>
-        <group ref={spin}>
-          <lineSegments geometry={edges} material={edgeMaterial} frustumCulled={false} />
-          <points geometry={nodes} material={nodeMaterial} frustumCulled={false} />
-        </group>
-        <lineSegments geometry={arcs} material={arcMaterial} frustumCulled={false} />
-        <instancedMesh ref={beams} args={[beamGeometry, beamMaterial, LEARNERS]} frustumCulled={false} />
-        <Orbits />
+    <>
+      <group ref={spin} position={[0, MIND_Y, MIND_Z]} rotation={[0.08, 0.7, 0]} scale={17}>
+        <lineSegments geometry={fibers} material={fiberMaterial} frustumCulled={false} />
+        <points geometry={cloud} material={cloudMaterial} frustumCulled={false} />
       </group>
-    </group>
+      <lineSegments geometry={threads} material={threadMaterial} frustumCulled={false} />
+    </>
   )
 }
 
-/** Thin instrument rings that frame the network. */
-function Orbits() {
-  const ref = useRef<Group>(null)
-  useFrame((_, dt) => {
-    ref.current?.children.forEach((c, i) => (c.rotation.z += dt * 0.05 * (i % 2 ? -1 : 1)))
+const MIND_Y = 21
+const MIND_Z = -38
+/** Lamps on the water, one per learner. The first belongs to the child in the foreground. */
+const LAMPS = (() => {
+  const r = rng(30)
+  const list = [{ x: 0.9, z: 3.1 }]
+  while (list.length < 150) {
+    const z = 6 - Math.pow(r(), 0.8) * 86
+    const x = (r() - 0.5) * (30 + (6 - z) * 1.3)
+    if (Math.abs(x) < 2 && z > -4) continue
+    list.push({ x, z })
+  }
+  return list
+})()
+
+function Lamps({ reach }: { reach: { value: number } }) {
+  const lamps = useRef<InstancedMesh>(null)
+  useLayoutEffect(() => {
+    const d = new Object3D()
+    LAMPS.forEach((l, i) => {
+      d.position.set(l.x, 0.26, l.z)
+      d.scale.setScalar(1)
+      d.updateMatrix()
+      lamps.current?.setMatrixAt(i, d.matrix)
+    })
+    if (lamps.current) lamps.current.instanceMatrix.needsUpdate = true
+  }, [])
+  useFrame(() => {
+    const m = lamps.current
+    if (!m) return
+    const c = new Color()
+    LAMPS.forEach((_, i) => {
+      const on = smooth(0, 0.25, reach.value * 1.4 - ((i * 0.618) % 1) * 0.9)
+      const f = 0.85 + 0.15 * Math.sin(journey.time * 2.2 + i * 3)
+      m.setColorAt(i, c.setRGB(0.1 + 4.4 * on * f, 0.09 + 2.7 * on * f, 0.1 + 1.2 * on * f))
+    })
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
   })
   return (
-    <group ref={ref}>
-      {[5.2, 5.6, 6.3].map((r, i) => (
-        <mesh key={r} rotation={[Math.PI / 2 + (i - 1) * 0.24, (i - 1) * 0.3, 0]}>
-          <torusGeometry args={[r, 0.011, 4, 160, Math.PI * (1.3 + i * 0.3)]} />
-          <meshBasicMaterial color={[0.24, 0.52, 1.1]} toneMapped={false} transparent opacity={0.7} />
-        </mesh>
-      ))}
+    <>
+      <instancedMesh ref={lamps} args={[undefined, undefined, LAMPS.length]} frustumCulled={false}>
+        <boxGeometry args={[0.34, 0.5, 0.34]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+    </>
+  )
+}
+
+export function AIScene() {
+  const past = useRef<Group>(null)
+  const future = useRef<Group>(null)
+  const reach = useMemo(() => ({ value: 0 }), [])
+  const group = useExhibit('ai', ({ t, act }) => {
+    if (past.current) past.current.visible = act === 0
+    if (future.current) future.current.visible = act === 1
+    reach.value = smooth(0.66, 0.86, t)
+    mood.glowColor.copy(act === 0 ? A : B)
+    if (act === 0) {
+      mood.glowGain = 0.7 * smooth(0.04, 0.2, t)
+      mood.glowAt.set(mood.origin.x, 8, mood.origin.z)
+      ripples.at.set(0, 9)
+    } else {
+      mood.glowGain = 1.1 * smooth(0.55, 0.72, t)
+      mood.glowAt.set(mood.origin.x, MIND_Y, mood.origin.z + MIND_Z)
+      ripples.at.set(0, 4.6)
+    }
+    ripples.strength = lerp(0.1, 0.16, smooth(0.5, 0.8, t))
+    mood.focusSize = 24
+  })
+  return (
+    <group ref={group} position={HALL_POSITION.ai}>
+      <group ref={past}>
+        <Network />
+        <Visitor position={[-1.4, 0, 11]} rotation-y={0.1} />
+      </group>
+      <group ref={future}>
+        <Mind reach={reach} />
+        <Lamps reach={reach} />
+        <Visitor position={[0.1, 0, 4.4]} scale={0.66} rotation-y={-0.2} />
+      </group>
     </group>
   )
 }

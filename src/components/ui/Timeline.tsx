@@ -23,8 +23,11 @@ export function Timeline() {
     const p = x(journey.year)
     if (head.current) head.current.style.left = `${p}%`
     if (fill.current) fill.current.style.transform = `scaleX(${p / 100})`
-    // centred over the playhead, but never past either end of the dial
-    if (year.current) year.current.style.transform = `translateX(${-p}%)`
+    // under the playhead, but never past either end of the dial
+    if (year.current) {
+      year.current.style.left = `${p}%`
+      year.current.style.transform = `translateX(${-p}%)`
+    }
     const text = String(Math.round(journey.year))
     if (year.current && year.current.textContent !== text) year.current.textContent = text
     if (range.current && document.activeElement !== range.current) range.current.value = text
@@ -42,8 +45,8 @@ export function Timeline() {
     : []
 
   return (
-    <div className="pointer-events-auto relative px-6 pb-3 pt-3 sm:px-10 sm:pb-5">
-      <div className="relative h-9">
+    <div className="pointer-events-auto relative px-6 pb-2 sm:px-8">
+      <div className="relative h-7">
         {/* documented years are solid, imagined years are dashed */}
         <div aria-hidden className="absolute left-0 top-1/2 h-px w-1/2 bg-white/40" />
         <div aria-hidden className="absolute left-1/2 top-1/2 h-px w-1/2" style={{ background: 'repeating-linear-gradient(90deg, rgb(255 255 255 / .45) 0 5px, transparent 5px 10px)' }} />
@@ -52,10 +55,7 @@ export function Timeline() {
           <div key={y} aria-hidden className="absolute top-1/2 h-2 w-px -translate-y-1/2 bg-white/60" style={{ left: `${x(y)}%` }} />
         ))}
         <div ref={head} aria-hidden className="pointer-events-none absolute top-1/2 z-10" style={{ left: 0 }}>
-          <div className="size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" style={{ boxShadow: '0 0 16px var(--accent)' }} />
-          <span ref={year} className="label legible absolute bottom-2 left-0 text-white">
-            2006
-          </span>
+          <div className="h-4 w-px -translate-y-1/2 bg-white" style={{ boxShadow: '0 0 14px 1px var(--accent)' }} />
         </div>
         <label className="sr-only" htmlFor="year-range">
           Year on the timeline
@@ -89,12 +89,18 @@ export function Timeline() {
           ))}
         </div>
       </div>
-      <div className="label legible relative flex justify-between text-ink" aria-hidden>
-        <span>2006</span>
-        <span className="absolute left-1/4 -translate-x-1/2 text-mist">PAST</span>
-        <span className="absolute left-1/2 -translate-x-1/2">2026</span>
-        <span className="absolute left-3/4 -translate-x-1/2 text-mist">FUTURE</span>
-        <span>2046</span>
+      <div className="label relative h-4 text-haze" aria-hidden>
+        <span className="chrome chrome-gone">
+          <span className="absolute left-0">2006</span>
+          <span className="absolute left-1/4 -translate-x-1/2">PAST</span>
+          <span className="absolute left-1/2 -translate-x-1/2">2026</span>
+          <span className="absolute left-3/4 -translate-x-1/2">FUTURE</span>
+          <span className="absolute right-0">2046</span>
+        </span>
+        {/* the current year, masking whichever label it passes */}
+        <span ref={year} className="absolute left-0 bg-void px-2 text-white">
+          2006
+        </span>
       </div>
     </div>
   )

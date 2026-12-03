@@ -4,8 +4,10 @@ export interface QualitySettings {
   dpr: [number, number]
   shadows: boolean
   shadowMap: number
+  /** Bloom and light shafts. Tone mapping and the grade always run. */
   post: boolean
-  reflector: boolean
+  /** Scale of the water reflection; 0 reflects the sky only. */
+  reflector: number
   stars: number
   dust: number
   /** Multiplier on exhibit particle counts. */
@@ -19,9 +21,9 @@ export interface QualitySettings {
 }
 
 export const QUALITY: Record<Tier, QualitySettings> = {
-  high: { dpr: [1, 1.75], shadows: true, shadowMap: 2048, post: true, reflector: true, stars: 5200, dust: 1100, particles: 1, trees: 72, fullTrees: 9, nebulaOctaves: 4, keepChapters: 99 },
-  medium: { dpr: [0.85, 1.3], shadows: true, shadowMap: 1024, post: true, reflector: false, stars: 3200, dust: 600, particles: 0.6, trees: 44, fullTrees: 4, nebulaOctaves: 3, keepChapters: 3 },
-  low: { dpr: [0.6, 1], shadows: false, shadowMap: 512, post: false, reflector: false, stars: 1600, dust: 240, particles: 0.35, trees: 24, fullTrees: 0, nebulaOctaves: 2, keepChapters: 2 },
+  high: { dpr: [1, 1.75], shadows: true, shadowMap: 2048, post: true, reflector: 1, stars: 5200, dust: 1100, particles: 1, trees: 72, fullTrees: 9, nebulaOctaves: 4, keepChapters: 99 },
+  medium: { dpr: [0.85, 1.3], shadows: true, shadowMap: 1024, post: true, reflector: 0.55, stars: 3200, dust: 600, particles: 0.6, trees: 44, fullTrees: 4, nebulaOctaves: 3, keepChapters: 3 },
+  low: { dpr: [0.6, 1], shadows: false, shadowMap: 512, post: false, reflector: 0, stars: 1600, dust: 240, particles: 0.35, trees: 24, fullTrees: 0, nebulaOctaves: 2, keepChapters: 2 },
 }
 
 /** First guess before any frame has been measured; PerformanceMonitor refines it. */

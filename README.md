@@ -29,7 +29,7 @@ npm run dev
 
 1. **Opening**: the title over a rotating Earth, then *Begin the Journey*.
 2. **Six exhibitions**: AI, Medicine, Space, Energy, Human Body, Environment. Each goes through the achievement, why it mattered, the crossing of time, a possible future, and how it could improve life.
-3. **Finale**: back to Earth with the six achievements in orbit, then restart or revisit.
+3. **Finale**: back to Earth surrounded by the six achievements, then restart or revisit.
 
 Scroll freely, or press play for the guided tour (about six and a half minutes). Documented history is always labelled *PAST* with a solid timeline. Speculation is always labelled *FUTURE* with a dashed timeline and a notice.
 
@@ -52,16 +52,18 @@ src/
   lib/         loading, camera path, scroll, narration, ambience, procedural human, shaders
   hooks/       shared React and R3F hooks
   components/
-    three/     canvas, camera, lights, atmosphere, post-processing, museum architecture
-    ui/        HUD, timeline, panels, subtitles, menu, text version
+    three/     canvas, camera, sky, light, water, cuts, post-processing
+    ui/        top bar, film titles, subtitles, timeline, menu, text version
   scenes/      one file per hall (lazy loaded)
 ```
 
 - **One canvas, one progress value.** The page is a tall scroll track. `lib/scroll.ts` is the only place that converts scroll to journey progress, and every animation is a function of that progress, so the journey plays in both directions and any moment can be opened directly.
 - **Two kinds of state.** `journey.ts` is mutated every frame without re-rendering React. `store.ts` holds what the interface shows.
-- **Camera.** Shots are data in `chapters.ts`; `cameraPath.ts` joins them with a monotone cubic path. The view is shifted sideways so the exhibit never sits under the text.
-- **Lights.** A fixed set of lights follows the visitor. The number never changes, so no shader is recompiled on arrival.
-- **Adding a hall.** Add the entry in `config/chapters.ts`, a theme and position in `config/world.ts`, a scene in `scenes/`, and register it in `SCENES` (`components/three/Experience.tsx`) and in `EXHIBITION_PARAGRAPH` (`config/narration.ts`).
+- **Halls and acts.** Every hall is its own world, and only the one being visited is drawn. A hall is split into acts, which are different places separated by cuts (`config/acts.ts`). A tunnel of light covers each cut (`lib/passage.ts`, `Passage.tsx`).
+- **Camera.** Shots are data in `chapters.ts`; `cameraPath.ts` joins the shots of one act with a monotone cubic path. The picture is a wide-screen stage (`--bar-top`, `--bar-bottom` in `index.css`); controls and subtitles live in the bars.
+- **Sky and light.** `config/skies.ts` describes each act: sky, sun, haze, stars, key and rim light. `lib/air.ts` shares that one atmosphere between the sky, the fog of every material, the water and the particles, so a new object sits in the scene's light without extra work.
+- **Lights.** The number of lights never changes, so no shader is recompiled on arrival.
+- **Adding a hall.** Add the entry in `config/chapters.ts`, an accent in `config/world.ts`, a sky per act in `config/skies.ts`, a scene in `scenes/`, and register it in `SCENES` (`components/three/Experience.tsx`) and in `EXHIBITION_PARAGRAPH` (`config/narration.ts`).
 
 ## Narration and audio
 
@@ -97,11 +99,11 @@ Three tiers, detected at start, changeable in the menu, stepped down automatical
 | | High | Medium | Low |
 | --- | --- | --- | --- |
 | Shadows | 2048 | 1024 | off |
-| Post-processing | yes, MSAA | yes | off |
-| Floor reflections | yes | no | no |
+| Bloom and light shafts | yes, MSAA | yes | off |
+| Water reflections | full size | 0.55 | sky only |
 | Maximum pixel ratio | 1.75 | 1.3 | 1 |
 
-Measured on an integrated Radeon 890M at 2520 px wide, high tier: 65 to 147 fps across the journey.
+Measured on an integrated Radeon 890M at 1440 × 810, pixel ratio 1.75, high tier: 60 to 137 fps across the journey, with a few longer frames (up to 300 ms) the first time some halls appear.
 
 ## Accessibility
 
