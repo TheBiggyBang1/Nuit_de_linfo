@@ -1,0 +1,186 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.3.0",
+    "version": "2.0",
+    "copyright": "LucasPresoto - CC BY 4.0",
+    "extras": {
+      "title": "DNA",
+      "author": "LucasPresoto (https://sketchfab.com/LucasPresoto)",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/dna-547d42f6c0184232a945051b6952a39e",
+      "changes": "Cleaned up (centered, grounded, renamed), converted to GLB/FBX/OBJ/BLEND",
+      "distributor": "AiZity (https://aizity.com)",
+      "attribution": "\"DNA\" by LucasPresoto (https://sketchfab.com/LucasPresoto) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://sketchfab.com/3d-models/dna-547d42f6c0184232a945051b6952a39e. Changes: Cleaned up (centered, grounded, renamed), converted to GLB/FBX/OBJ/BLEND. Distributed by AiZity (https://aizity.com)."
+    }
+  },
+  "accessors": [
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 55676,
+      "max": [
+        0.2562902569770813,
+        0.1285158097743988,
+        0.04101867601275444
+      ],
+      "min": [
+        -0.2437097728252411,
+        -0.1502431035041809,
+        -0.04101867601275444
+      ],
+      "bufferView": 0,
+      "byteOffset": 0
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 55676,
+      "bufferView": 0,
+      "byteOffset": 12
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 55676,
+      "bufferView": 0,
+      "byteOffset": 24
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 55676,
+      "bufferView": 0,
+      "byteOffset": 32
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 55676,
+      "bufferView": 0,
+      "byteOffset": 40
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 256512,
+      "bufferView": 1,
+      "byteOffset": 0
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 2672448,
+      "byteStride": 48,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2672448,
+      "byteLength": 513024,
+      "target": 34963
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "source": 1,
+      "sampler": 0
+    },
+    {
+      "source": 0,
+      "sampler": 0
+    },
+    {
+      "source": 2,
+      "sampler": 0
+    }
+  ],
+  "images": [
+    {
+      "name": "Dna_normal",
+      "mimeType": "image/png",
+      "uri": "../textures/Dna_normal.png"
+    },
+    {
+      "name": "Dna_base_color",
+      "mimeType": "image/png",
+      "uri": "../textures/Dna_base_color.png"
+    },
+    {
+      "name": "Dna_metallic_roughness",
+      "mimeType": "image/png",
+      "uri": "../textures/Dna_metallic_roughness.png"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "dna-3d-model.bin",
+      "byteLength": 3185472
+    }
+  ],
+  "materials": [
+    {
+      "name": "Dna_Material",
+      "doubleSided": true,
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 2
+        }
+      },
+      "normalTexture": {
+        "index": 1
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Dna_Mesh",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2,
+            "TEXCOORD_1": 3,
+            "TEXCOORD_2": 4
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 5
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Dna",
+      "translation": [
+        -0.006290241610258818,
+        0.1502431035041809,
+        0
+      ],
+      "mesh": 0
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "scene": 0
+}

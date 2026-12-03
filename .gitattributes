@@ -1,0 +1,5 @@
+* text=auto
+# originals are stored byte for byte
+assets/** -text
+public/optimized/** -text
+CHRONOS_cinematic_narration.txt -text
