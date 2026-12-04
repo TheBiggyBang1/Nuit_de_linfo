@@ -12,7 +12,7 @@ export function Subtitles() {
   if (!on || !seg.text || seg.trigger === 'close') return <div className="flex-1" />
   const passage = CHAPTERS[seg.chapter].kind === 'passage'
   const words = seg.text.split(' ')
-  const pace = Math.min(0.24, (seg.durationEstimate * 0.62) / words.length)
+  const pace = Math.min(0.42, (seg.spoken * 0.9) / words.length)
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6 pt-2">
       <p
@@ -22,7 +22,7 @@ export function Subtitles() {
         }`}
       >
         {words.map((w, i) => (
-          <span key={i} className="word" style={{ animationDelay: `${0.35 + i * pace}s` }}>
+          <span key={i} className="word" style={{ animationDelay: `${0.6 + i * pace}s` }}>
             {i < words.length - 1 ? w + ' ' : w}
           </span>
         ))}

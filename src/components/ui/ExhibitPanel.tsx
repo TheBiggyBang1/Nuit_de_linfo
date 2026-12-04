@@ -6,8 +6,8 @@ import { useTicker } from '@/hooks/useTicker'
 import { journey, milestoneAt } from '@/state/journey'
 import { useStore } from '@/state/store'
 
-export const PAST_LABEL = 'PAST — Humanity’s achievements'
-export const FUTURE_LABEL = 'FUTURE — Humanity’s possibilities'
+export const PAST_LABEL = 'PASSÉ — Les accomplissements de l’humanité'
+export const FUTURE_LABEL = 'FUTUR — Les possibles de l’humanité'
 type Era = 'past' | 'future'
 
 /** The text of an exhibition, set as film titles. The past sits lower left, the future mirrors it lower right. */
@@ -31,7 +31,7 @@ function Beat({ seg, ch }: { seg: NarrationSegment; ch: Exhibition }) {
           <div aria-hidden className="burn burn-left" />
           <div className="relative">
             <p className="rise label legible !text-sm" style={{ color: 'var(--accent)' }}>
-              Exhibition {String(ch.number).padStart(2, '0')}
+              Salle {String(ch.number).padStart(2, '0')}
             </p>
             <h2 className="track legible mt-3 max-w-[9ch] text-balance text-[clamp(2.4rem,7vw,6.6rem)] font-extralight leading-[0.95] tracking-[-0.01em] text-white" style={{ animationDelay: '0.2s' }}>
               {ch.title}
@@ -50,7 +50,7 @@ function Beat({ seg, ch }: { seg: NarrationSegment; ch: Exhibition }) {
       )
     case 'why':
       return (
-        <Side era="past" headline="Why it mattered">
+        <Side era="past" headline="Pourquoi c’était décisif">
           <Statement text={ch.why} />
         </Side>
       )
@@ -64,7 +64,7 @@ function Beat({ seg, ch }: { seg: NarrationSegment; ch: Exhibition }) {
       )
     case 'impact':
       return (
-        <Side era="future" headline="How it could improve life">
+        <Side era="future" headline="Ce que cela changerait dans nos vies">
           <Statement text={ch.impact} />
         </Side>
       )
@@ -91,7 +91,7 @@ function Side({ era, headline, children }: { era: Era; headline: string; childre
         </h3>
         {children}
         <p className="rise legible mt-4 text-xs text-ink" style={{ animationDelay: '0.8s' }}>
-          {future ? 'A speculative scenario, imagined by this museum.' : 'Documented history.'}
+          {future ? 'Un scénario spéculatif, imaginé par ce musée.' : 'Histoire documentée.'}
         </p>
       </section>
     </div>

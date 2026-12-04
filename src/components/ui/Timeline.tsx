@@ -58,7 +58,7 @@ export function Timeline() {
           <div className="h-4 w-px -translate-y-1/2 bg-white" style={{ boxShadow: '0 0 14px 1px var(--accent)' }} />
         </div>
         <label className="sr-only" htmlFor="year-range">
-          Year on the timeline
+          Année sur la frise
         </label>
         <input
           id="year-range"
@@ -79,7 +79,7 @@ export function Timeline() {
               type="button"
               data-at={m.at}
               title={`${m.year} — ${m.title}`}
-              aria-label={`${m.era === 'past' ? 'Past' : 'Future scenario'}, ${m.year}: ${m.title}`}
+              aria-label={`${m.era === 'past' ? 'Passé' : 'Scénario futur'}, ${m.year} : ${m.title}`}
               className="group absolute top-1/2 z-20 grid size-6 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center"
               style={{ left: `${x(m.year)}%` }}
               onClick={() => actions.goToLocal(chapter, m.at + 0.006)}
@@ -92,9 +92,9 @@ export function Timeline() {
       <div className="label relative h-4 text-haze" aria-hidden>
         <span className="chrome chrome-gone">
           <span className="absolute left-0">2006</span>
-          <span className="absolute left-1/4 -translate-x-1/2">PAST</span>
+          <span className="absolute left-1/4 -translate-x-1/2">PASSÉ</span>
           <span className="absolute left-1/2 -translate-x-1/2">2026</span>
-          <span className="absolute left-3/4 -translate-x-1/2">FUTURE</span>
+          <span className="absolute left-3/4 -translate-x-1/2">FUTUR</span>
           <span className="absolute right-0">2046</span>
         </span>
         {/* the current year, masking whichever label it passes */}

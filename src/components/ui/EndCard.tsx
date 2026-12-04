@@ -23,10 +23,10 @@ export function EndCard({ segment }: { segment: NarrationSegment }) {
       </p>
       <div className="rise pointer-events-auto mt-12" style={{ animationDelay: '3.2s' }}>
         <button type="button" className="cta" onClick={actions.restart}>
-          Restart the journey
+          Recommencer le voyage
         </button>
-        <p className="legible mt-9 text-sm text-ink">Or revisit an exhibition</p>
-        <ul className="mt-2 flex max-w-2xl flex-wrap justify-center gap-x-7">
+        <p className="legible mt-9 text-sm text-ink">Ou revoir une salle</p>
+        <ul className="mt-2 flex max-w-4xl flex-wrap justify-center gap-x-7">
           {EXHIBITIONS.map((x) => (
             <li key={x.id}>
               <button

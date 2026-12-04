@@ -10,6 +10,7 @@ import { QUALITY, type Tier } from '@/config/quality'
 import type { ChapterId } from '@/config/world'
 import { preload, releaseAsset } from '@/lib/assetLoader'
 import { scrollToProgress } from '@/lib/scroll'
+import { sound } from '@/lib/sound'
 import { journey, snapJourney } from '@/state/journey'
 import { getState, useStore } from '@/state/store'
 import { Atmosphere } from './Atmosphere'
@@ -131,7 +132,7 @@ function DebugStats() {
     }
   }, [gl])
   useFrame(() => {
-    ;(window as unknown as Record<string, unknown>).__chronos = { calls: gl.info.render.calls, triangles: gl.info.render.triangles, textures: gl.info.memory.textures, geometries: gl.info.memory.geometries }
+    ;(window as unknown as Record<string, unknown>).__chronos = { sound: sound.state(), calls: gl.info.render.calls, triangles: gl.info.render.triangles, textures: gl.info.memory.textures, geometries: gl.info.memory.geometries }
     gl.info.reset()
   }, -3)
   return null

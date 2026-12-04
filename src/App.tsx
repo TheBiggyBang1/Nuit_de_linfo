@@ -49,7 +49,7 @@ function Museum3D() {
           getState().set({ mode: 'text' })
         }}
       >
-        Read the text version of the museum
+        Lire la version texte du musée
       </a>
       <CanvasBoundary>
         <Suspense fallback={null}>

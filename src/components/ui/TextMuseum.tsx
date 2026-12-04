@@ -1,5 +1,5 @@
 /** The whole museum as a document: the 2D alternative and the WebGL fallback. */
-import { ASSETS } from '@/config/assets'
+import { ASSETS, SOUND_CREDITS } from '@/config/assets'
 import { CHAPTERS, EXHIBITIONS, type Milestone } from '@/config/chapters'
 import { linesOf } from '@/config/narration'
 import { THEMES } from '@/config/world'
@@ -32,16 +32,16 @@ export default function TextMuseum() {
     <div className="mx-auto max-w-5xl px-6 pb-24 sm:px-10">
       <header className="pt-16 sm:pt-24">
         <h1 className="wordmark text-3xl text-white sm:text-5xl">CHRONOS</h1>
-        <p className="mt-6 text-lg font-light text-ink">The Museum of Humanity’s Achievements</p>
+        <p className="mt-6 text-lg font-light text-ink">Le musée des accomplissements de l’humanité</p>
         <p className="label mt-3 text-mist">2006 — 2046</p>
         {webgl ? (
           <button type="button" className="cta mt-8 text-sm" onClick={() => getState().set({ mode: '3d' })}>
-            Enter the 3D museum
+            Entrer dans le musée 3D
           </button>
         ) : (
-          <p className="mt-8 max-w-prose text-mist">This browser cannot display the 3D museum, so here is everything it contains.</p>
+          <p className="mt-8 max-w-prose text-mist">Ce navigateur ne peut pas afficher le musée 3D : en voici tout le contenu.</p>
         )}
-        <nav aria-label="Exhibitions" className="mt-12">
+        <nav aria-label="Les salles" className="mt-12">
           <ul className="flex flex-wrap gap-x-7 gap-y-2">
             {EXHIBITIONS.map((x) => (
               <li key={x.id}>
@@ -65,29 +65,29 @@ export default function TextMuseum() {
           const { accent } = THEMES[c.id]
           return (
             <article key={c.id} id={c.id} className="mt-28 scroll-mt-10" aria-labelledby={`${c.id}-title`}>
-              <p className="label" style={{ color: accent }}>Exhibition {String(c.number).padStart(2, '0')}</p>
+              <p className="label" style={{ color: accent }}>Salle {String(c.number).padStart(2, '0')}</p>
               <h2 id={`${c.id}-title`} className="mt-3 text-4xl font-extralight text-white sm:text-5xl">{c.title}</h2>
               <p className="mt-2 font-serif text-lg italic text-mist">{c.subtitle}</p>
               <div className="mt-10 grid gap-12 md:grid-cols-2 md:gap-16">
-                <section aria-label="Past">
+                <section aria-label="Passé">
                   <p className="label text-ink">{PAST_LABEL}</p>
                   <div className="mt-3 h-px bg-gradient-to-r from-white/80 to-transparent" />
                   <div className="mt-5"><Voice>{lines[0]}</Voice></div>
                   <h3 className="mt-8 text-xl font-light text-white">{c.past.headline}</h3>
                   <Entries items={c.past.milestones} color="#fff" />
-                  <h3 className="mt-8 text-white">Why it mattered</h3>
+                  <h3 className="mt-8 text-white">Pourquoi c’était décisif</h3>
                   <p className="mt-2 leading-relaxed text-mist">{c.why}</p>
-                  <p className="mt-5 text-xs text-haze">Documented history.</p>
+                  <p className="mt-5 text-xs text-haze">Histoire documentée.</p>
                 </section>
-                <section aria-label="Future">
+                <section aria-label="Futur">
                   <p className="label" style={{ color: accent }}>{FUTURE_LABEL}</p>
                   <div className="mt-3 h-px" style={{ background: `repeating-linear-gradient(90deg, ${accent} 0 8px, transparent 8px 14px)` }} />
                   <div className="mt-5"><Voice>{lines[1]}</Voice></div>
                   <h3 className="mt-8 text-xl font-light text-white">{c.future.headline}</h3>
                   <Entries items={c.future.milestones} color={accent} />
-                  <h3 className="mt-8 text-white">How it could improve life</h3>
+                  <h3 className="mt-8 text-white">Ce que cela changerait dans nos vies</h3>
                   <p className="mt-2 leading-relaxed text-mist">{c.impact}</p>
-                  <p className="mt-5 text-xs text-haze">A speculative scenario, imagined by this museum.</p>
+                  <p className="mt-5 text-xs text-haze">Un scénario spéculatif, imaginé par ce musée.</p>
                 </section>
               </div>
               <div className="mt-10 max-w-prose"><Voice>{lines[2]}</Voice></div>
@@ -97,9 +97,10 @@ export default function TextMuseum() {
       </main>
 
       <footer className="mt-28 border-t border-white/10 pt-8 text-sm text-haze">
-        <p className="text-mist">3D models shown in the museum</p>
+        <p className="text-mist">Crédits</p>
         <ul className="mt-2 space-y-1">
           {Object.values(ASSETS).map((a) => <li key={a.id}>{a.credit}</li>)}
+          {SOUND_CREDITS.map((c) => <li key={c}>{c}</li>)}
         </ul>
       </footer>
     </div>

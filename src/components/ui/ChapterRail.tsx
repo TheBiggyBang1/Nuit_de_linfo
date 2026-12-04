@@ -14,7 +14,7 @@ export function ChapterRail() {
     fills?.forEach((el, i) => (el.style.transform = `scaleX(${i < journey.chapter ? 1 : i === journey.chapter ? journey.t : 0})`))
   })
   return (
-    <nav aria-label="Exhibitions" className="pointer-events-auto absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 lg:block">
+    <nav aria-label="Les salles" className="pointer-events-auto absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 lg:block">
       <ul ref={list} className="flex gap-2">
         {CHAPTERS.map((c, i) => (
           <li key={c.id}>

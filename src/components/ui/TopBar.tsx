@@ -35,7 +35,7 @@ export function TopBar() {
   return (
     <header className="chrome absolute inset-x-0 top-0 z-20 flex h-[var(--bar-top)] items-center justify-between gap-4 px-4 sm:px-8">
       <div className="flex min-w-0 items-baseline gap-9">
-        <button type="button" onClick={actions.returnToOpening} className="wordmark pointer-events-auto cursor-pointer py-2 text-sm text-white" title="Return to the opening">
+        <button type="button" onClick={actions.returnToOpening} className="wordmark pointer-events-auto cursor-pointer py-2 text-sm text-white" title="Revenir à l’ouverture">
           CHRONOS
         </button>
         <p className="label hidden truncate text-ink md:block">
@@ -43,26 +43,26 @@ export function TopBar() {
         </p>
       </div>
       <ChapterRail />
-      <nav aria-label="Narration and display controls" className="pointer-events-auto flex items-center">
-        <Control label={playing ? 'Pause the guided tour' : 'Play the guided tour'} onClick={actions.togglePlay}>
+      <nav aria-label="Commandes de la narration et de l’affichage" className="pointer-events-auto flex items-center">
+        <Control label={playing ? 'Suspendre la visite guidée' : 'Lancer la visite guidée'} onClick={actions.togglePlay}>
           {playing ? <Pause {...icon} /> : <Play {...icon} />}
         </Control>
-        <Control label="Skip to the next passage" onClick={actions.skip}>
+        <Control label="Aller au passage suivant" onClick={actions.skip}>
           <SkipForward {...icon} />
         </Control>
-        <Control label={muted ? 'Turn sound on' : 'Mute'} off={muted} onClick={actions.toggleMute}>
+        <Control label={muted ? 'Activer le son' : 'Couper le son'} off={muted} onClick={actions.toggleMute}>
           {muted ? <VolumeX {...icon} /> : <Volume2 {...icon} />}
         </Control>
-        <Control label={subtitles ? 'Hide subtitles' : 'Show subtitles'} off={!subtitles} onClick={actions.toggleSubtitles}>
+        <Control label={subtitles ? 'Masquer les sous-titres' : 'Afficher les sous-titres'} off={!subtitles} onClick={actions.toggleSubtitles}>
           {subtitles ? <Captions {...icon} /> : <CaptionsOff {...icon} />}
         </Control>
-        <Control label="Restart the journey" className="max-sm:!hidden" onClick={actions.restart}>
+        <Control label="Recommencer le voyage" className="max-sm:!hidden" onClick={actions.restart}>
           <RotateCcw {...icon} />
         </Control>
-        <Control label={fullscreen ? 'Leave fullscreen' : 'Fullscreen'} className="max-sm:!hidden" onClick={actions.toggleFullscreen}>
+        <Control label={fullscreen ? 'Quitter le plein écran' : 'Plein écran'} className="max-sm:!hidden" onClick={actions.toggleFullscreen}>
           {fullscreen ? <Minimize {...icon} /> : <Maximize {...icon} />}
         </Control>
-        <Control label="Exhibitions and settings" expanded={menuOpen} onClick={() => getState().set({ menuOpen: true })}>
+        <Control label="Salles et réglages" expanded={menuOpen} onClick={() => getState().set({ menuOpen: true })}>
           <Menu {...icon} />
         </Control>
       </nav>

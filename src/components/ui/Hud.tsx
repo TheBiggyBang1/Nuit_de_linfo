@@ -26,7 +26,7 @@ export function Hud() {
       <Menu />
       {/* announces each scene to screen readers */}
       <p className="sr-only" aria-live="polite">
-        {seg.trigger === 'intro' ? `Exhibition: ${seg.exhibitionTitle}.` : seg.text}
+        {seg.trigger === 'intro' ? `Salle : ${seg.exhibitionTitle}.` : seg.text}
       </p>
     </div>
   )

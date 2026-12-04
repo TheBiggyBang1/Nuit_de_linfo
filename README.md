@@ -49,7 +49,7 @@ URL options: `?mode=text` opens the 2D text version, `?quality=high|medium|low` 
 src/
   config/      content and data: chapters, narration, asset registry, world layout, quality tiers
   state/       journey.ts (per-frame values), store.ts (UI state, zustand)
-  lib/         loading, camera path, scroll, narration, ambience, procedural human, shaders
+  lib/         loading, camera path, scroll, narration, sound, procedural human, shaders
   hooks/       shared React and R3F hooks
   components/
     three/     canvas, camera, sky, light, water, cuts, post-processing
@@ -69,21 +69,17 @@ src/
 
 ## Narration and audio
 
-The words come from `CHRONOS_cinematic_narration.txt`, imported as is and sliced by paragraph. Edit the TXT, never the code.
+The museum speaks French. Its words come from `CHRONOS_narration_fr.txt`, imported as is and sliced by paragraph; the original English `CHRONOS_cinematic_narration.txt` is kept untouched. The two files have the same paragraphs and lines. Edit the TXT, never the code.
 
-Sound is off until the visitor turns it on. The voice uses the browser's Speech Synthesis until recordings are provided:
+Nothing sounds before the visitor presses Begin. Everything then runs through one mix, `src/lib/sound.ts`:
 
-1. Put the audio files in `public/audio/`.
-2. List them in `public/audio/manifest.json`:
+- **Voice.** `public/audio/voice/<segment id>.mp3`. `src/config/voiceover.json` holds each length, which paces the subtitles and the camera. A missing line is read by the browser's French voice.
+- **Score.** Two stems per hall on the same chords, `past` and `future`; the turn of time is a crossfade. The music drops under the voice, with a dip where consonants live.
+- **Rooms and transitions.** Wind, engines, heartbeat, water; cuts, the riser before 2046, a chime per milestone.
 
-```json
-{
-  "prologue-01": "prologue-01.mp3",
-  "ai-past": "ai-past.mp3"
-}
-```
+To change the voice, record one WAV per segment id and run `python scripts/audio/voice.py <folder>`, which trims, equalises, levels and places every take. The current takes come from Kokoro-82M (`ff_siwis`, speed 0.92), run offline. To change the music, edit `scripts/audio/score.py` and run it: every sound is synthesised there, so there is nothing to license. Both need `numpy`, `scipy` and `soundfile`.
 
-Segment ids: `prologue-01` to `prologue-06`; `<hall>-past`, `<hall>-future`, `<hall>-impact` for `ai`, `medicine`, `space`, `energy`, `body`, `environment`; `finale-01` to `finale-10`. Any id that is not listed keeps the synthetic voice.
+Segment ids: `prologue-01` to `prologue-06`; `<hall>-past`, `<hall>-future`, `<hall>-impact` for `ai`, `medicine`, `space`, `energy`, `body`, `environment`; `finale-01` to `finale-10`.
 
 ## Asset management
 

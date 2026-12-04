@@ -17,7 +17,7 @@ export function LoadingScreen() {
   const done = useRef(false)
   const bar = useRef<HTMLDivElement>(null)
   const pct = useRef<HTMLSpanElement>(null)
-  const [label, setLabel] = useState('Preparing the museum')
+  const [label, setLabel] = useState('Préparation du musée')
   const [gone, setGone] = useState(phase !== 'loading')
 
   useEffect(() => {
@@ -26,11 +26,11 @@ export function LoadingScreen() {
       await import('@/components/three/Experience').then(() => (code.current += CODE_SHARE * 0.7))
       await document.fonts.ready.then(() => (code.current += CODE_SHARE * 0.3))
       if (cancelled) return
-      setLabel('Receiving Earth')
+      setLabel('Arrivée de la Terre')
       // a failed model must not trap the visitor here
       await Promise.allSettled(FIRST.map(loadAsset))
       if (cancelled) return
-      setLabel('Opening the doors')
+      setLabel('Ouverture des portes')
       done.current = true
     })()
     return () => {
@@ -55,7 +55,7 @@ export function LoadingScreen() {
   return (
     <div
       role="progressbar"
-      aria-label="Loading the museum"
+      aria-label="Chargement du musée"
       aria-valuetext={label}
       className={`fixed inset-0 z-40 grid place-items-center bg-black transition-opacity duration-[1300ms] ${phase === 'loading' ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
     >

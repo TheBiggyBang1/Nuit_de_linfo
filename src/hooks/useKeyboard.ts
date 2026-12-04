@@ -4,14 +4,14 @@ import { actions } from '@/lib/actions'
 import { getState } from '@/state/store'
 
 export const SHORTCUTS: [string, string][] = [
-  ['Space', 'Play or pause the guided tour'],
-  ['N', 'Skip to the next passage'],
-  ['← →', 'Previous or next exhibition'],
-  ['1 – 6', 'Go to an exhibition'],
-  ['M', 'Sound on or off'],
-  ['C', 'Subtitles on or off'],
-  ['F', 'Fullscreen'],
-  ['R', 'Restart the journey'],
+  ['Espace', 'Lancer ou suspendre la visite guidée'],
+  ['N', 'Aller au passage suivant'],
+  ['← →', 'Salle précédente ou suivante'],
+  ['1 – 6', 'Aller à une salle'],
+  ['M', 'Activer ou couper le son'],
+  ['C', 'Afficher ou masquer les sous-titres'],
+  ['F', 'Plein écran'],
+  ['R', 'Recommencer le voyage'],
 ]
 
 export function useKeyboard() {

@@ -2,26 +2,14 @@
  * Narration controller. Two behaviours share one voice:
  *  - guided: plays each segment, scrolling the journey through it at narration pace
  *  - free:   the visitor scrolls, and the voice follows whichever segment is active
- * Prerecorded files listed in public/audio/manifest.json replace speech synthesis.
+ * Lines are recordings; a line whose file is missing is read by the browser's French voice.
  */
 import { gsap } from 'gsap'
 import { SEGMENTS, segmentAt, type NarrationSegment } from '@/config/narration'
 import { journey } from '@/state/journey'
 import { getState, useStore } from '@/state/store'
-import { ambience } from './ambience'
 import { jumpTo, scrollToProgress } from './scroll'
-
-type Manifest = Record<string, string>
-
-let manifest: Manifest = {}
-fetch(import.meta.env.BASE_URL + 'audio/manifest.json')
-  .then((r) => (r.ok ? (r.json() as Promise<Manifest>) : {}))
-  .then((m) => {
-    manifest = m
-  })
-  .catch(() => {
-    // no manifest: speech synthesis remains
-  })
+import { sound } from './sound'
 
 const canSpeak = typeof speechSynthesis !== 'undefined'
 
@@ -29,13 +17,13 @@ let voice: SpeechSynthesisVoice | null = null
 function pickVoice() {
   const score = (v: SpeechSynthesisVoice) =>
     (/natural|neural|premium|enhanced/i.test(v.name) ? 8 : 0) +
-    (/uk english male|daniel|ryan|guy|christopher|brian|andrew/i.test(v.name) ? 4 : 0) +
-    (/en[-_]gb/i.test(v.lang) ? 2 : 0) +
+    (/rémy|remy|henri|vivienne|denise|thomas|audrey/i.test(v.name) ? 4 : 0) +
+    (/fr[-_]fr/i.test(v.lang) ? 2 : 0) +
     (v.localService ? 1 : 0)
   voice =
     speechSynthesis
       .getVoices()
-      .filter((v) => v.lang.toLowerCase().startsWith('en'))
+      .filter((v) => v.lang.toLowerCase().startsWith('fr'))
       .sort((a, b) => score(b) - score(a))[0] ?? null
 }
 if (canSpeak) {
@@ -43,43 +31,37 @@ if (canSpeak) {
   speechSynthesis.addEventListener?.('voiceschanged', pickVoice)
 }
 
-let audio: HTMLAudioElement | null = null
 let speechToken = 0
 
 function stopVoice() {
   speechToken++
-  audio?.pause()
-  audio = null
   if (canSpeak) speechSynthesis.cancel()
-  ambience.duck(false)
+  sound.hush()
 }
 
 /** Resolves when the line has been delivered, or at once if there is nothing to say. */
-function speak(seg: NarrationSegment): Promise<void> {
+async function speak(seg: NarrationSegment): Promise<void> {
   stopVoice()
   const token = speechToken
-  if (!seg.text || getState().muted) return Promise.resolve()
+  if (!seg.text || getState().muted) return
+  const next = SEGMENTS.slice(seg.index + 1).find((s) => s.text)
+  if (next?.recorded) sound.prepare(next.id)
+  if (seg.recorded && (await sound.say(seg.id, seg.spoken))) return
+  if (token === speechToken && canSpeak) await synthesise(seg, token)
+}
+
+function synthesise(seg: NarrationSegment, token: number): Promise<void> {
   return new Promise((done) => {
     const finish = () => {
       window.clearTimeout(guard)
-      if (token === speechToken) ambience.duck(false)
+      if (token === speechToken) sound.duck(false)
       done()
     }
     // some engines never fire `end`; never let that freeze the tour
     const guard = window.setTimeout(finish, (seg.durationEstimate * 1.6 + 4) * 1000)
-    ambience.duck(true)
-
-    const file = manifest[seg.id]
-    if (file) {
-      audio = new Audio(import.meta.env.BASE_URL + 'audio/' + encodeURIComponent(file))
-      audio.onended = finish
-      audio.onerror = finish
-      audio.play().catch(finish)
-      return
-    }
-    if (!canSpeak) return finish()
+    sound.duck(true)
     const u = new SpeechSynthesisUtterance(seg.text)
-    u.lang = voice?.lang ?? 'en-GB'
+    u.lang = voice?.lang ?? 'fr-FR'
     if (voice) u.voice = voice
     u.rate = 0.9
     u.pitch = 0.92
@@ -115,8 +97,8 @@ async function playFrom(index: number) {
         onInterrupt: r,
       })
     })
-    // the camera needs a moment to arrive before the voice begins
-    const said = wait(seg.text ? 0.7 : 0).then(() => (id === run ? speak(seg) : undefined))
+    // the camera needs a moment to arrive before the voice begins, and the film a few bars before its first word
+    const said = wait(i === 0 ? 2.6 : seg.text ? 0.7 : 0).then(() => (id === run ? speak(seg) : undefined))
     await Promise.all([travel, said])
     if (id !== run) return
     if (seg.text) await wait(0.5)
@@ -129,7 +111,7 @@ async function playFrom(index: number) {
 export const narration = {
   play() {
     const { set, muted } = getState()
-    if (!muted) ambience.start()
+    if (!muted) sound.start()
     set({ playing: true })
     void playFrom(segmentAt(journey.target).index)
   },
@@ -153,9 +135,9 @@ export const narration = {
     getState().set({ muted })
     if (muted) {
       stopVoice()
-      ambience.stop()
+      sound.stop()
     } else if (getState().phase === 'journey') {
-      ambience.start()
+      sound.start()
       const seg = segmentAt(journey.target)
       spoken = seg.index
       void speak(seg)
@@ -180,7 +162,7 @@ export const narration = {
 
   stop() {
     this.pause()
-    ambience.stop()
+    sound.stop()
   },
 }
 
@@ -201,5 +183,8 @@ useStore.subscribe((s, prev) => {
 
 window.addEventListener('pagehide', stopVoice)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) narration.stop()
+  if (document.hidden) return narration.stop()
+  // back on the page: the room returns, the tour waits for the visitor
+  const { phase, mode, muted } = getState()
+  if (phase === 'journey' && mode === '3d' && !muted) sound.start()
 })

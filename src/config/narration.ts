@@ -1,17 +1,19 @@
 /**
- * Structured narration, derived from CHRONOS_cinematic_narration.txt.
+ * Structured narration, derived from CHRONOS_narration_fr.txt: the French edition of
+ * CHRONOS_cinematic_narration.txt, paragraph for paragraph and line for line.
  * The TXT file is imported raw and sliced by paragraph and line, so the spoken and
  * subtitled words are always the file's own words. Never retype narration here.
  */
-import raw from '../../CHRONOS_cinematic_narration.txt?raw'
+import raw from '../../CHRONOS_narration_fr.txt?raw'
 import type { AssetId } from './assets'
 import { BEAT_SPAN, CHAPTERS, CHAPTER_RANGE, type BeatKind, type Exhibition, type Passage, type Vec3 } from './chapters'
+import voiceover from './voiceover.json'
 import type { ChapterId } from './world'
 
 export type AnimationTrigger = BeatKind | 'travel' | 'arrive' | 'welcome' | 'return' | 'orbit' | 'fade' | 'close'
 
 export interface NarrationSegment {
-  /** Scene identifier; also the key used in public/audio/manifest.json. */
+  /** Scene identifier; also the name of its recording in public/audio/voice. */
   id: string
   index: number
   chapter: number
@@ -22,7 +24,10 @@ export interface NarrationSegment {
   assets: AssetId[]
   camera: { position: Vec3; target: Vec3; drift: Vec3; fov: number }
   trigger: AnimationTrigger
-  /** Seconds. */
+  /** Seconds of the recording, or of a calm reading when there is none. */
+  spoken: number
+  recorded: boolean
+  /** Seconds a guided tour gives to the segment. */
   durationEstimate: number
   /** Position inside the chapter. */
   local: [number, number]
@@ -58,10 +63,15 @@ if (paragraphs.length !== 17) {
 }
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length
-/** Calm documentary delivery is about 2.3 words per second. */
-const estimate = (text: string, floor: number) => Math.max(floor, words(text) / 2.3 + 1.6)
+const RECORDED: Partial<Record<string, number>> = voiceover
 
-const SILENT_BEAT_SECONDS: Record<BeatKind, number> = { intro: 6, past: 0, why: 12, shift: 5, future: 0, impact: 0 }
+/** Length of a line: its recording, or a calm delivery of about 2.3 words per second. */
+function timing(id: string, text: string, floor: number, rest = 2) {
+  const spoken = text ? (RECORDED[id] ?? words(text) / 2.3) : 0
+  return { spoken, recorded: id in voiceover, durationEstimate: text ? Math.max(floor, spoken + rest) : floor }
+}
+
+const SILENT_BEAT_SECONDS: Record<BeatKind, number> = { intro: 6, past: 0, why: 13, shift: 5, future: 0, impact: 0 }
 const EXHIBIT_LINE: Partial<Record<BeatKind, number>> = { past: 0, future: 1, impact: 2 }
 
 function exhibitionSegments(ch: Exhibition, c: number): NarrationSegment[] {
@@ -82,7 +92,7 @@ function exhibitionSegments(ch: Exhibition, c: number): NarrationSegment[] {
       assets: ch.assets,
       camera: { position: shot.pos, target: shot.target, drift: shot.drift ?? shot.pos, fov: shot.fov ?? 45 },
       trigger: kind,
-      durationEstimate: text ? estimate(text, (9 * (local[1] - local[0])) / (BEAT_SPAN[kind][1] - BEAT_SPAN[kind][0])) : SILENT_BEAT_SECONDS[kind],
+      ...timing(`${ch.id}-${kind}`, text, text ? (9 * (local[1] - local[0])) / (BEAT_SPAN[kind][1] - BEAT_SPAN[kind][0]) : SILENT_BEAT_SECONDS[kind]),
       local,
       range: [gs + (ge - gs) * local[0], gs + (ge - gs) * local[1]] as [number, number],
     }
@@ -117,7 +127,7 @@ function passageSegments(ch: Passage, c: number): NarrationSegment[] {
       assets: ch.assets,
       camera: { position: shot.pos, target: shot.target, drift: shot.drift ?? shot.pos, fov: shot.fov ?? 45 },
       trigger: triggers[Math.min(i, triggers.length - 1)],
-      durationEstimate: estimate(text, 4.5),
+      ...timing(`${ch.id}-${String(i + 1).padStart(2, '0')}`, text, 4.5, 3),
       local,
       range: [gs + (ge - gs) * local[0], gs + (ge - gs) * local[1]] as [number, number],
     }
