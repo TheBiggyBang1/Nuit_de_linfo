@@ -29,7 +29,7 @@ npm run dev
 
 1. **Opening**: the title over a rotating Earth, then *Begin the Journey*.
 2. **Six exhibitions**: AI, Medicine, Space, Energy, Human Body, Environment. Each goes through the achievement, why it mattered, the crossing of time, a possible future, and how it could improve life.
-3. **Finale**: back to Earth with the six achievements in orbit, then restart or revisit.
+3. **Finale**: back to Earth surrounded by the six achievements, then restart or revisit.
 
 Scroll freely, or press play for the guided tour (about six and a half minutes). Documented history is always labelled *PAST* with a solid timeline. Speculation is always labelled *FUTURE* with a dashed timeline and a notice.
 
@@ -52,16 +52,20 @@ src/
   lib/         loading, camera path, scroll, narration, ambience, procedural human, shaders
   hooks/       shared React and R3F hooks
   components/
-    three/     canvas, camera, lights, atmosphere, post-processing, museum architecture
-    ui/        HUD, timeline, panels, subtitles, menu, text version
+    three/     canvas, camera, sky, light, water, cuts, post-processing
+    ui/        top bar, film titles, subtitles, timeline, menu, text version
   scenes/      one file per hall (lazy loaded)
 ```
 
 - **One canvas, one progress value.** The page is a tall scroll track. `lib/scroll.ts` is the only place that converts scroll to journey progress, and every animation is a function of that progress, so the journey plays in both directions and any moment can be opened directly.
 - **Two kinds of state.** `journey.ts` is mutated every frame without re-rendering React. `store.ts` holds what the interface shows.
-- **Camera.** Shots are data in `chapters.ts`; `cameraPath.ts` joins them with a monotone cubic path. The view is shifted sideways so the exhibit never sits under the text.
-- **Lights.** A fixed set of lights follows the visitor. The number never changes, so no shader is recompiled on arrival.
-- **Adding a hall.** Add the entry in `config/chapters.ts`, a theme and position in `config/world.ts`, a scene in `scenes/`, and register it in `SCENES` (`components/three/Experience.tsx`) and in `EXHIBITION_PARAGRAPH` (`config/narration.ts`).
+- **Halls and acts.** Every hall is its own world, and only the one being visited is drawn. A hall is split into acts, which are different places separated by cuts (`config/acts.ts`). A tunnel of light covers each cut (`lib/passage.ts`, `Passage.tsx`).
+- **People.** `Visitor.tsx` dresses the male character: five outfits, three stances (`idle`, `look`, `turn`), cloth shaded over the suit. `Booster.tsx` is the Falcon 9 first stage with hinged legs; `LandingZone.tsx` flies it.
+- **Webb.** `webb.glb` is NASA's model with the primary mirror rebuilt as eighteen curved segments (`node scripts/import-models.mjs <folder> webb`; the original in `assets/` is untouched and is the fallback). `Webb.tsx` gives it gold that reflects a generated sky and creased foil.
+- **Camera.** Shots are data in `chapters.ts` (`actShots` where one beat crosses several places, as in Space); `cameraPath.ts` joins the shots of one act with a monotone cubic path. The picture is a wide-screen stage (`--bar-top`, `--bar-bottom` in `index.css`); controls and subtitles live in the bars.
+- **Sky and light.** `config/skies.ts` describes each act: sky, sun, haze, stars, key and rim light. `lib/air.ts` shares that one atmosphere between the sky, the fog of every material, the water and the particles, so a new object sits in the scene's light without extra work.
+- **Lights.** The number of lights never changes, so no shader is recompiled on arrival.
+- **Adding a hall.** Add the entry in `config/chapters.ts`, an accent in `config/world.ts`, a sky per act in `config/skies.ts`, a scene in `scenes/`, and register it in `SCENES` (`components/three/Experience.tsx`) and in `EXHIBITION_PARAGRAPH` (`config/narration.ts`).
 
 ## Narration and audio
 
@@ -88,6 +92,9 @@ Segment ids: `prologue-01` to `prologue-06`; `<hall>-past`, `<hall>-future`, `<h
 - `src/lib/assetLoader.ts` measures, centres, scales and caches every model, reports real byte progress, and releases halls left far behind on the lighter tiers.
 - The two planets have lighter copies in `public/optimized`. If one is missing, the original is loaded. If a model cannot be loaded at all, a holographic marker takes its place and the visit continues.
 
+- `assets/models/` holds nine web-ready GLB files made by `node scripts/import-models.mjs <downloads folder>` (needs Blender 4.5): welded, reduced to a triangle budget, WebP textures, Draco. Downloads are only read.
+- Four of them (`male-character`, `liquid-heart`, `falcon-9`, `honey-locust-tree`) come from CGTrader, whose licence forbids redistributing extractable files, so git ignores them. `vite.config.ts` lists the files present at build time; where one is missing the museum falls back without any request: a plain figure, a plain booster, the silver birch, or nothing.
+
 To add a model: drop the file in `assets/`, add a registry entry, list its id in the hall's `assets`, and use `<Model id="..." />`.
 
 ## Performance
@@ -97,11 +104,11 @@ Three tiers, detected at start, changeable in the menu, stepped down automatical
 | | High | Medium | Low |
 | --- | --- | --- | --- |
 | Shadows | 2048 | 1024 | off |
-| Post-processing | yes, MSAA | yes | off |
-| Floor reflections | yes | no | no |
+| Bloom and light shafts | yes, MSAA | yes | off |
+| Water reflections | full size | 0.55 | sky only |
 | Maximum pixel ratio | 1.75 | 1.3 | 1 |
 
-Measured on an integrated Radeon 890M at 2520 px wide, high tier: 65 to 147 fps across the journey.
+Measured on an integrated Radeon 890M at 1440 × 810, pixel ratio 1.75, high tier: 60 to 137 fps across the journey, with a few longer frames (up to 300 ms) the first time some halls appear.
 
 ## Accessibility
 
@@ -115,7 +122,9 @@ Full keyboard control, visible focus, subtitles on by default, live announcement
 
 - Earth, Mars, James Webb Space Telescope: NASA 3D models. Perseverance rover: NASA/JPL-Caltech.
 - DNA: LucasPresoto, CC BY 4.0, distributed by AiZity (shown with an added highlight shader). Licence files are in `assets/dna-3d-model-gltf-1k`.
-- Helical wind turbine: vinish.dev, CC BY 4.0. Syringe: Grab3D, CC0. Silver birch: mint.gg, CC0.
+- Helical wind turbine: vinish.dev, CC BY 4.0. Silver birch (fallback): mint.gg, CC0.
+- Under CC BY 4.0, from Sketchfab, simplified or compressed for the web: *Bubble Ship* by T-FLEX CAD ST (Free), *Astronaut* by aqsaaptechmsg, *Medical syringe* by Alexander Troianovskyi, *Robotic prosthetic arm* by Daz (Darren.Hogan), *Violet’s prosthetic arm* by drei_icari.
+- Under CGTrader’s Royalty Free License: male character by Jaburudeen, heart by stolyarovalesya, Falcon 9 by Soleg, honey locust by xfrog.
 - Fonts: Geologica, Newsreader and Martian Mono (SIL Open Font License).
 
-The neural network, human hologram, robotic hand, fusion reactor, habitat and cities are procedural and made for this project. Future scenarios are speculative.
+The neural network, fusion reactor, habitat and cities are procedural and made for this project. Future scenarios are speculative.

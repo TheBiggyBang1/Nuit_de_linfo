@@ -1,23 +1,46 @@
 import type { ThreeElements } from '@react-three/fiber'
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
-import type { AnimationClip, Group, Mesh, Object3D } from 'three'
+import { AnimationMixer, type AnimationClip, type Group, type Mesh, type Object3D } from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { ASSETS, type AssetId } from '@/config/assets'
+import { ASSETS, hasAsset, type AssetId } from '@/config/assets'
 import { useAsset } from '@/hooks/three'
+import { journey } from '@/state/journey'
 
 type Props = Omit<ThreeElements['group'], 'id'> & {
   id: AssetId
   /** Receives the cloned model once, for tweaks and animation handles. */
   onModel?: (root: Group, clips: AnimationClip[]) => void
+  /** Clip played in a loop on the model's own rig. */
+  clip?: string
+  /** Seconds into the clip to start at, so that figures do not move in step. */
+  offset?: number
+  /** What to show instead of a model that cannot be loaded. */
+  fallback?: ReactNode
 }
 
-function Loaded({ id, onModel, ...props }: Props) {
+/** False when the model's hall, or its place in the hall, is hidden. */
+function onScreen(o: Object3D | null): boolean {
+  return !o || (o.visible && onScreen(o.parent))
+}
+
+function Loaded({ id, onModel, clip, offset = 0, fallback: _, ...props }: Props) {
   const { scene, clips } = useAsset(id)
   const object = useMemo<Group>(
     () => (ASSETS[id].skinned ? (cloneSkinned(scene) as Group) : scene.clone(true)),
     [id, scene],
   )
+  const mixer = useMemo(() => {
+    const take = clip && clips.find((c) => c.name === clip)
+    if (!take) return null
+    const m = new AnimationMixer(object)
+    m.clipAction(take).play()
+    m.setTime(offset)
+    return m
+  }, [object, clips, clip, offset])
+  useFrame((_, dt) => {
+    if (mixer && onScreen(object)) mixer.update(Math.min(dt, 0.05) * journey.motion)
+  })
   const notify = useRef(onModel)
   useEffect(() => {
     notify.current?.(object, clips)
@@ -58,9 +81,11 @@ export class ModelBoundary extends Component<{ children: ReactNode; fallback?: R
 
 /** A museum model: lazy, centred, scaled, and safe to fail. */
 export function Model(props: Props) {
-  const { id: _id, onModel: _onModel, ...group } = props
+  const { id: _id, onModel: _onModel, clip: _clip, offset: _offset, fallback, ...group } = props
+  const instead = fallback === undefined ? <HoloFallback {...group} /> : fallback
+  if (!hasAsset(props.id)) return instead
   return (
-    <ModelBoundary fallback={<HoloFallback {...group} />}>
+    <ModelBoundary fallback={instead}>
       <Suspense fallback={null}>
         <Loaded {...props} />
       </Suspense>

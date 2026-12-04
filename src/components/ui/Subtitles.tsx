@@ -9,16 +9,16 @@ export function Subtitles() {
   const segment = useStore((s) => s.segment)
   const { value: seg, key, leaving } = useLagged(SEGMENTS[segment], segment)
   // the closing lines are the end card itself
-  if (!on || !seg.text || seg.trigger === 'close') return null
+  if (!on || !seg.text || seg.trigger === 'close') return <div className="flex-1" />
   const passage = CHAPTERS[seg.chapter].kind === 'passage'
   const words = seg.text.split(' ')
   const pace = Math.min(0.24, (seg.durationEstimate * 0.62) / words.length)
   return (
-    <div className={`relative mt-auto flex justify-center px-6 ${passage ? 'pb-[6vh]' : 'pb-3 sm:pb-5'}`}>
+    <div className="flex min-h-0 flex-1 items-center justify-center px-6 pt-2">
       <p
         key={key}
-        className={`legible text-balance text-center font-serif text-white ${leaving ? 'leaving' : ''} ${
-          passage ? 'max-w-3xl text-[clamp(1.35rem,2.7vw,2.3rem)] italic leading-snug' : 'max-w-2xl text-[clamp(1.02rem,1.5vw,1.3rem)] leading-snug'
+        className={`text-balance text-center font-serif leading-snug text-white ${leaving ? 'leaving' : ''} ${
+          passage ? 'max-w-4xl text-[clamp(1.2rem,2.1vw,1.9rem)] italic' : 'max-w-5xl text-[clamp(1rem,1.4vw,1.3rem)]'
         }`}
       >
         {words.map((w, i) => (

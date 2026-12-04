@@ -1,82 +1,89 @@
-/** Blended atmosphere for the current point of the journey. */
+/** Light of the current act, written into the shared atmosphere uniforms once per frame. */
 import { Color, Vector3 } from 'three'
+import { ACTS } from '@/config/acts'
 import { CHAPTERS } from '@/config/chapters'
+import { SKIES, type Sky } from '@/config/skies'
 import { HALL_POSITION, THEMES } from '@/config/world'
 import { journey } from '@/state/journey'
+import { AIR } from './air'
 import { lerp, smooth } from './math'
 
-const COLOR_KEYS = ['accent', 'accent2', 'background', 'fog', 'key', 'fill', 'rim', 'hemiSky', 'hemiGround', 'nebula', 'dust'] as const
-const NUMBER_KEYS = ['fogDensity', 'keyIntensity', 'hemi', 'nebulaStrength', 'practical'] as const
+const NUMBERS = ['gain', 'glow', 'core', 'disc', 'discGain', 'fog', 'fall', 'fogMax', 'stars', 'nebula', 'clouds', 'mist', 'keyGain', 'rimGain', 'hemi', 'water', 'ripple', 'shafts', 'exposure', 'dust'] as const
+const COLORS = ['zenith', 'mid', 'horizon', 'sunColor', 'cloud', 'cloudLit', 'key', 'rim', 'hemiSky', 'hemiGround', 'waterColor'] as const
+type Nums = Record<(typeof NUMBERS)[number], number>
+type Cols = Record<(typeof COLORS)[number], Color>
 
-type Colors = Record<(typeof COLOR_KEYS)[number], Color>
-type Numbers = Record<(typeof NUMBER_KEYS)[number], number>
+const direction = (azimuth: number, elevation: number) => {
+  const a = (azimuth * Math.PI) / 180
+  const e = (elevation * Math.PI) / 180
+  return new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))
+}
 
-const table = CHAPTERS.map((c) => {
-  const t = THEMES[c.id]
-  const colors = Object.fromEntries(COLOR_KEYS.map((k) => [k, new Color(t[k])])) as Colors
-  const numbers = Object.fromEntries(NUMBER_KEYS.map((k) => [k, t[k]])) as Numbers
-  return { colors, numbers }
+const parse = (sky: Sky) => ({
+  n: Object.fromEntries(NUMBERS.map((k) => [k, sky[k]])) as Nums,
+  c: Object.fromEntries(COLORS.map((k) => [k, new Color(sky[k])])) as Cols,
+  sun: direction(...sky.sun),
+  key: direction(...(sky.keyFrom ?? sky.sun)),
 })
+const table = CHAPTERS.map((c) => SKIES[c.id].map(([a, b]) => [parse(a), parse(b ?? a)]))
+const themes = CHAPTERS.map((c) => ({ accent: new Color(THEMES[c.id].accent), accent2: new Color(THEMES[c.id].accent2), dust: new Color(THEMES[c.id].dust) }))
 
 export const mood = {
-  ...(Object.fromEntries(COLOR_KEYS.map((k) => [k, new Color()])) as Colors),
-  ...(Object.fromEntries(NUMBER_KEYS.map((k) => [k, 0])) as Numbers),
-  /** Point the light rig is centred on. */
+  ...(Object.fromEntries(NUMBERS.map((k) => [k, 0])) as Nums),
+  ...(Object.fromEntries(COLORS.map((k) => [k, new Color()])) as Cols),
+  accent: new Color(),
+  accent2: new Color(),
+  dustColor: new Color(),
+  sun: new Vector3(0, 0.1, -1),
+  keyDir: new Vector3(0, 1, 0),
+  /** Origin of the hall the visitor is in. */
+  origin: new Vector3(),
+  /** Point the key light and its shadow are centred on; scenes may move it. */
   focus: new Vector3(),
-  /** Offset of the key light; low and lateral in space, high and frontal in the halls. */
-  sun: new Vector3(13, 21, 14),
-  /** Light on the horizon: Martian dusk, dawn over the restored landscape. */
-  horizon: new Color(),
-  horizonStrength: 0,
+  focusSize: 40,
+  /** Extra light from an exhibit on its surroundings: colour, strength, place. */
+  glowColor: new Color(),
+  glowGain: 0,
+  glowAt: new Vector3(),
 }
 
-const HORIZON: Partial<Record<string, { color: Color; peak: number }>> = {
-  space: { color: new Color('#b5522a'), peak: 0.5 },
-  energy: { color: new Color('#ff8a3a'), peak: 0.28 },
-  environment: { color: new Color('#ffc988'), peak: 0.85 },
+const put = (a: Float32Array, c: Color, gain: number) => {
+  a[0] = c.r * gain
+  a[1] = c.g * gain
+  a[2] = c.b * gain
 }
-const HALL_SUN = new Vector3(13, 21, 14)
-const SPACE_SUN = new Vector3(26, 9, 2)
-const BLACK = new Color(0, 0, 0)
 
 export function updateMood() {
   const c = journey.chapter
-  const t = journey.t
-  let a = c
-  let b = c
-  let k = 0
-  const leave = CHAPTERS[c].kind === 'exhibition' ? 0.9 : 0.82
-  if (t > leave && c < CHAPTERS.length - 1) {
-    b = c + 1
-    k = 0.5 * smooth(leave, 1, t)
-  } else if (t < 0.06 && c > 0) {
-    a = c - 1
-    k = 0.5 + 0.5 * smooth(0, 0.06, t)
-  }
-  const A = table[a]
-  const B = table[b]
-  for (const key of COLOR_KEYS) mood[key].lerpColors(A.colors[key], B.colors[key], k)
-  for (const key of NUMBER_KEYS) mood[key] = lerp(A.numbers[key], B.numbers[key], k)
-  mood.focus.lerpVectors(HALL_POSITION[CHAPTERS[a].id], HALL_POSITION[CHAPTERS[b].id], k)
+  const act = Math.min(journey.act, table[c].length - 1)
+  const [A, B] = table[c][act]
+  const [from, to] = ACTS[c][act]
+  const k = smooth(0, 1, (journey.t - from) / Math.max(0.001, to - from))
+  for (const key of NUMBERS) mood[key] = lerp(A.n[key], B.n[key], k)
+  for (const key of COLORS) mood[key].lerpColors(A.c[key], B.c[key], k)
+  mood.sun.lerpVectors(A.sun, B.sun, k).normalize()
+  mood.keyDir.lerpVectors(A.key, B.key, k).normalize()
+  mood.accent.copy(themes[c].accent)
+  mood.accent2.copy(themes[c].accent2)
+  mood.dustColor.copy(themes[c].dust)
+  mood.origin.copy(HALL_POSITION[CHAPTERS[c].id])
+  mood.focus.copy(mood.origin)
+  mood.focusSize = 40
+  mood.glowGain = 0
 
-  const id = CHAPTERS[c].id
-  const orbital = id === 'prologue' ? 1 - smooth(0.4, 0.75, t) : id === 'finale' ? smooth(0.02, 0.12, t) : 0
-  mood.sun.lerpVectors(HALL_SUN, SPACE_SUN, orbital)
+  let light = journey.opening
+  if (CHAPTERS[c].id === 'finale') light *= 1 - 0.8 * smooth(0.78, 0.97, journey.t)
+  mood.keyGain *= light
+  mood.rimGain *= light
+  mood.hemi *= light
+  mood.discGain *= light
+  mood.core *= light
 
-  const h = HORIZON[CHAPTERS[c].id]
-  if (h) {
-    mood.horizon.copy(h.color)
-    mood.horizonStrength = h.peak * smooth(0.49, 0.66, t) * (1 - smooth(0.95, 1, t))
-    mood.fog.lerp(h.color, mood.horizonStrength * 0.16)
-  } else {
-    mood.horizon.copy(BLACK)
-    mood.horizonStrength = 0
-  }
-  if (CHAPTERS[c].id === 'finale') {
-    // the world dims under the closing words
-    const dim = 1 - 0.85 * smooth(0.72, 0.94, t)
-    mood.keyIntensity *= dim
-    mood.hemi *= dim
-    mood.nebulaStrength *= dim
-  }
+  put(AIR.airZenith.value, mood.zenith, mood.gain * light)
+  put(AIR.airMid.value, mood.mid, mood.gain * light)
+  put(AIR.airHorizon.value, mood.horizon, mood.gain * light)
+  put(AIR.airSunColor.value, mood.sunColor, 1)
+  mood.sun.toArray(AIR.airSun.value)
+  AIR.airGlow.value.set([mood.glow * light, mood.core, (mood.disc * Math.PI) / 180, mood.discGain])
+  AIR.airFog.value.set([mood.fog, mood.fall, mood.origin.y, mood.fogMax])
 }

@@ -1,6 +1,6 @@
 /**
- * Exhibition 04. Wind and sun share the hall, then make room for a fusion torus that rises
- * from the dais and feeds a city along the horizon.
+ * Exhibition 04. Turbines stand in a flooded plain while a real sun rises behind them. When time
+ * turns it is night, and the star is ours: a torus of plasma above the water, feeding a city.
  */
 import { useFrame, useThree } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
@@ -22,20 +22,31 @@ import {
   type Group,
   type Mesh,
 } from 'three'
+import { Flare } from '@/components/three/Flare'
 import { Model, findByName } from '@/components/three/Model'
+import { Visitor } from '@/components/three/Visitor'
+import { ripples } from '@/components/three/Water'
 import { HALL_POSITION } from '@/config/world'
 import { useDisposable, useExhibit, useQuality } from '@/hooks/three'
 import { NOISE, SPRITE_FRAGMENT } from '@/lib/glsl'
 import { lerp, rng, smooth } from '@/lib/math'
+import { mood } from '@/lib/theme'
 
 const TURBINES = [
-  { from: [-4.6, -2.2], to: [-13.4, -4.5] },
-  { from: [0.4, -5.2], to: [-9.5, -12] },
-  { from: [5, -1.4], to: [13, -6] },
+  { x: -11, z: -2, s: 2.5 },
+  { x: 9, z: -14, s: 2.7 },
+  { x: -22, z: -22, s: 2.6 },
+  { x: 24, z: -34, s: 2.8 },
+  { x: -6, z: -44, s: 2.6 },
+  { x: -40, z: -52, s: 2.8 },
+  { x: 14, z: -64, s: 2.6 },
+  { x: 46, z: -70, s: 2.8 },
+  { x: -24, z: -84, s: 2.6 },
 ] as const
 
 const R = 3.7
-const REACTOR_Y = 4.5
+const REACTOR_Y = 18
+const REACTOR_SCALE = 3.6
 
 // ── solar field ───────────────────────────────────────────────────────────────
 function panelTexture() {
@@ -61,50 +72,43 @@ function panelTexture() {
   return t
 }
 
-const PANELS = Array.from({ length: 22 }, (_, i) => {
-  const side = i % 2 ? 1 : -1
-  const row = Math.floor(i / 2) % 2
-  const k = Math.floor(i / 4) / 5
-  const a = lerp(-0.72, 0.98, k)
-  const rad = 8.9 + row * 2.6
-  return { x: Math.cos(a) * rad * side, z: Math.sin(a) * rad, delay: i / 22 }
-})
+/** Floating arrays, in rows that lead the eye to the sun. */
+const PANELS = [-1, 1].flatMap((side) =>
+  Array.from({ length: 4 * 16 }, (_, i) => {
+    const col = i % 4
+    const row = Math.floor(i / 4)
+    return { x: side * (4.6 + col * 2.75), z: 14 - row * 4.2, delay: row / 16 }
+  }),
+)
 
-function SolarField({ progress, sunX }: { progress: () => number; sunX: () => number }) {
+function SolarField({ progress }: { progress: () => number }) {
   const panels = useRef<InstancedMesh>(null)
-  const posts = useRef<InstancedMesh>(null)
   const texture = useDisposable(panelTexture, [])
   const dummy = useMemo(() => new Object3D(), [])
+  const last = useRef(-1)
   useFrame(() => {
     const k = progress()
-    if (!panels.current || !posts.current) return
-    panels.current.visible = posts.current.visible = k > 0.01
-    if (k <= 0.01) return
+    const m = panels.current
+    if (!m) return
+    m.visible = k > 0.01
+    if (!m.visible || Math.abs(k - last.current) < 0.001) return
+    last.current = k
     PANELS.forEach((p, i) => {
       const s = smooth(p.delay * 0.6, 0.4 + p.delay * 0.6, k)
-      dummy.position.set(p.x, 1.25 * s, p.z)
-      dummy.rotation.set(-0.72, Math.PI + sunX() * 0.7, 0, 'YXZ')
-      dummy.scale.setScalar(Math.max(0.001, s))
+      dummy.position.set(p.x, 0.55 * s - 0.3, p.z)
+      // they wake flat and turn to face the dawn
+      dummy.rotation.set(lerp(0, 0.5, s), Math.PI, 0, 'YXZ')
+      dummy.scale.setScalar(1)
       dummy.updateMatrix()
-      panels.current!.setMatrixAt(i, dummy.matrix)
-      dummy.position.set(p.x, 0.6 * s, p.z)
-      dummy.rotation.set(0, 0, 0)
-      dummy.updateMatrix()
-      posts.current!.setMatrixAt(i, dummy.matrix)
+      m.setMatrixAt(i, dummy.matrix)
     })
-    panels.current.instanceMatrix.needsUpdate = posts.current.instanceMatrix.needsUpdate = true
+    m.instanceMatrix.needsUpdate = true
   })
   return (
-    <>
-      <instancedMesh ref={panels} args={[undefined, undefined, PANELS.length]} castShadow frustumCulled={false}>
-        <boxGeometry args={[2.3, 0.07, 1.6]} />
-        <meshStandardMaterial map={texture} metalness={0.5} roughness={0.22} envMapIntensity={1.6} emissive="#123a8f" emissiveIntensity={0.35} emissiveMap={texture} />
-      </instancedMesh>
-      <instancedMesh ref={posts} args={[undefined, undefined, PANELS.length]} frustumCulled={false}>
-        <cylinderGeometry args={[0.06, 0.09, 1.2, 8]} />
-        <meshStandardMaterial color="#8c93a3" metalness={0.8} roughness={0.4} />
-      </instancedMesh>
-    </>
+    <instancedMesh ref={panels} args={[undefined, undefined, PANELS.length]} castShadow frustumCulled={false}>
+      <boxGeometry args={[2.5, 0.06, 1.7]} />
+      <meshStandardMaterial map={texture} metalness={0.75} roughness={0.2} envMapIntensity={0.7} />
+    </instancedMesh>
   )
 }
 
@@ -152,7 +156,7 @@ function Reactor({ progress, ignition }: { progress: () => number; ignition: () 
   )
 
   const ions = useDisposable(() => {
-    const n = Math.round(1500 * particles)
+    const n = Math.round(3600 * particles)
     const r = rng(2046)
     const seed = new Float32Array(n * 4)
     for (let i = 0; i < n; i++) seed.set([r(), r(), r(), r()], i * 4)
@@ -180,16 +184,15 @@ function Reactor({ progress, ignition }: { progress: () => number; ignition: () 
             gl_Position = projectionMatrix * mv;
             vColor = mix(vec3(.35, .65, 1.4), vec3(1.5, .8, .4), aSeed.y);
             vAlpha = uPower * (.3 + .7 * aSeed.w);
-            gl_PointSize = (.4 + aSeed.y * .7) * 95. / -mv.z * uDpr;
+            gl_PointSize = (.4 + aSeed.y * .7) * 190. / -mv.z * uDpr;
           }`,
         fragmentShader: SPRITE_FRAGMENT,
       }),
     [uniforms],
   )
 
-  const steel = useDisposable(() => new MeshStandardMaterial({ color: '#5d6675', metalness: 0.95, roughness: 0.28, envMapIntensity: 1.4 }), [])
+  const steel = useDisposable(() => new MeshStandardMaterial({ color: '#2c323d', metalness: 0.9, roughness: 0.34, envMapIntensity: 0.6 }), [])
   const copper = useDisposable(() => new MeshStandardMaterial({ color: '#b0683a', metalness: 1, roughness: 0.3, envMapIntensity: 1.4 }), [])
-  const dark = useDisposable(() => new MeshStandardMaterial({ color: '#171c27', metalness: 0.85, roughness: 0.4 }), [])
 
   const COILS = 18
   useLayoutEffect(() => {
@@ -213,7 +216,7 @@ function Reactor({ progress, ignition }: { progress: () => number; ignition: () 
     if (!root.current) return
     root.current.visible = k > 0.005
     if (k <= 0.005) return
-    root.current.position.y = lerp(-5.5, REACTOR_Y, k)
+    root.current.position.y = lerp(-16, REACTOR_Y, k) + Math.sin(clock.elapsedTime * 0.4) * 0.25
     uniforms.uTime.value = clock.elapsedTime
     uniforms.uPower.value = ignition()
     uniforms.uDpr.value = dpr
@@ -221,13 +224,13 @@ function Reactor({ progress, ignition }: { progress: () => number; ignition: () 
   })
 
   return (
-    <group ref={root}>
+    <group ref={root} scale={REACTOR_SCALE} rotation={[0.34, 0, 0.06]}>
       <mesh material={plasma} rotation-x={Math.PI / 2} renderOrder={3}>
         <torusGeometry args={[R, 0.78, 32, 200]} />
       </mesh>
       <mesh rotation-x={Math.PI / 2}>
         <torusGeometry args={[R, 0.14, 12, 160]} />
-        <meshBasicMaterial color={[2.6, 2.2, 1.9]} toneMapped={false} />
+        <meshBasicMaterial color={[7, 5.2, 4]} toneMapped={false} fog={false} />
       </mesh>
       <points geometry={ions} material={ionMaterial} frustumCulled={false} />
       <instancedMesh ref={coils} args={[undefined, undefined, COILS]} material={steel} castShadow>
@@ -252,18 +255,11 @@ function Reactor({ progress, ignition }: { progress: () => number; ignition: () 
           <meshBasicMaterial color={[0.5, 1.1, 2.2]} toneMapped={false} />
         </mesh>
       ))}
-      <mesh position-y={-3.4} material={dark} castShadow receiveShadow>
-        <cylinderGeometry args={[5.9, 6.8, 1.5, 64]} />
-      </mesh>
-      <mesh position-y={-2.63} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[5.9, 0.03, 6, 140]} />
-        <meshBasicMaterial color={[2, 1.2, 0.4]} toneMapped={false} />
-      </mesh>
       <group ref={cage}>
         {[0, 1, 2].map((i) => (
           <mesh key={i} rotation={[Math.PI / 2, 0, (i * Math.PI * 2) / 3]}>
-            <torusGeometry args={[6.5, 0.025, 6, 80, 1.4]} />
-            <meshBasicMaterial color={[0.6, 1.2, 2.4]} toneMapped={false} />
+            <torusGeometry args={[6.9, 0.03, 6, 120, 1.5]} />
+            <meshBasicMaterial color={[0.8, 1.5, 2.8]} toneMapped={false} fog={false} />
           </mesh>
         ))}
       </group>
@@ -296,20 +292,22 @@ function windowTexture() {
 
 function City({ progress }: { progress: () => number }) {
   const ref = useRef<InstancedMesh>(null)
-  const COUNT = 96
+  const COUNT = 260
   const texture = useDisposable(windowTexture, [])
   const geometry = useDisposable(() => new BoxGeometry(1, 1, 1).translate(0, 0.5, 0), [])
   const material = useDisposable(
-    () => new MeshStandardMaterial({ color: '#141a28', metalness: 0.6, roughness: 0.35, emissive: '#ffffff', emissiveMap: texture, emissiveIntensity: 0 }),
+    () => new MeshStandardMaterial({ color: '#0a0e18', metalness: 0.3, roughness: 0.6, emissive: '#ffffff', emissiveMap: texture, emissiveIntensity: 0 }),
     [texture],
   )
   const plan = useMemo(() => {
     const r = rng(77)
     return Array.from({ length: COUNT }, () => {
-      const a = Math.PI * (1.04 + r() * 0.92)
-      const rad = 23 + r() * 15
-      const tall = Math.pow(r(), 2)
-      return { x: Math.cos(a) * rad, z: Math.sin(a) * rad, w: 0.9 + r() * 1.5, h: 2.5 + tall * 15, d: r(), yaw: r() * 0.5 }
+      const x = (r() - 0.5) * 330
+      const z = -96 - r() * 90
+      // the skyline climbs towards the middle
+      const centre = Math.exp(-x * x * 0.00022)
+      const tall = Math.pow(r(), 2.4)
+      return { x, z, w: 3 + r() * 5, h: 5 + r() * 8 + tall * (16 + centre * 62), d: r(), yaw: r() * 0.5 }
     })
   }, [])
   const dummy = useMemo(() => new Object3D(), [])
@@ -319,11 +317,11 @@ function City({ progress }: { progress: () => number }) {
     const k = progress()
     mesh.visible = k > 0.01
     if (!mesh.visible) return
-    material.emissiveIntensity = 1.5 * smooth(0.35, 1, k)
+    material.emissiveIntensity = 1.5 * k
     plan.forEach((b, i) => {
-      dummy.position.set(b.x, -3.2, b.z)
+      dummy.position.set(b.x, -0.2, b.z)
       dummy.rotation.y = b.yaw
-      dummy.scale.set(b.w, Math.max(0.01, b.h * smooth(b.d * 0.5, 0.5 + b.d * 0.5, k)), b.w)
+      dummy.scale.set(b.w, b.h, b.w)
       dummy.updateMatrix()
       mesh.setMatrixAt(i, dummy.matrix)
     })
@@ -350,7 +348,7 @@ function Conduits({ progress }: { progress: () => number }) {
       }),
     [uniforms],
   )
-  const geometry = useDisposable(() => new BoxGeometry(14, 0.04, 0.07, 1, 1, 1).translate(13, 0, 0), [])
+  const geometry = useDisposable(() => new BoxGeometry(95, 0.05, 0.16, 1, 1, 1).translate(60, 0, 0), [])
   const ref = useRef<Group>(null)
   useFrame(({ clock }) => {
     uniforms.uTime.value = clock.elapsedTime
@@ -358,65 +356,74 @@ function Conduits({ progress }: { progress: () => number }) {
     if (ref.current) ref.current.visible = progress() > 0.01
   })
   return (
-    <group ref={ref} position-y={0.06}>
+    <group ref={ref} position-y={0.08}>
       {Array.from({ length: 12 }, (_, i) => (
-        <mesh key={i} geometry={geometry} material={material} rotation-y={(i / 12) * Math.PI * 2 + 0.13} />
+        <mesh key={i} geometry={geometry} material={material} rotation-y={Math.PI * (0.16 + (i / 11) * 0.68)} />
       ))}
     </group>
   )
 }
 
 export function EnergyScene() {
-  const turbines = useRef<(Group | null)[]>([])
+  const past = useRef<Group>(null)
+  const future = useRef<Group>(null)
   const rotors = useRef<Object3D[]>([])
-  const sun = useRef<Mesh>(null)
-  const v = useRef({ solar: 0, reactor: 0, ignition: 0, city: 0, conduit: 0, sun: 0 })
+  const v = useRef({ solar: 0, reactor: 0, ignition: 0, city: 0, conduit: 0 })
 
-  const group = useExhibit('energy', ({ t, time, dt }) => {
-    const shift = smooth(0.47, 0.6, t)
+  const group = useExhibit('energy', ({ t, dt, act }) => {
     const s = v.current
-    s.solar = smooth(0.08, 0.24, t)
-    s.reactor = smooth(0.49, 0.62, t)
-    s.ignition = smooth(0.56, 0.7, t)
-    s.city = smooth(0.6, 0.84, t)
-    s.conduit = smooth(0.64, 0.82, t)
-    s.sun = lerp(-1, 1, smooth(0.05, 0.5, t))
-    turbines.current.forEach((g, i) => {
-      if (!g) return
-      const { from, to } = TURBINES[i]
-      const rise = smooth(0.02 + i * 0.03, 0.14 + i * 0.03, t)
-      g.position.set(lerp(from[0], to[0], shift), -1.5 * (1 - rise), lerp(from[1], to[1], shift))
-      g.scale.setScalar(Math.max(0.001, rise) * lerp(1.12, 0.95, shift))
-    })
-    rotors.current.forEach((r, i) => (r.rotation.y += dt * (1.5 + i * 0.25)))
-    if (sun.current) {
-      sun.current.position.set(s.sun * 24, 9 + Math.sin(smooth(0.05, 0.5, t) * Math.PI) * 9 - shift * 16, -46)
-      sun.current.visible = t > 0.03 && shift < 0.99
-      sun.current.scale.setScalar(1 + Math.sin(time * 0.8) * 0.02)
+    if (past.current) past.current.visible = act === 0
+    if (future.current) future.current.visible = act === 1
+    s.solar = smooth(0.1, 0.3, t)
+    s.reactor = smooth(0.5, 0.6, t)
+    s.ignition = smooth(0.57, 0.68, t)
+    s.city = smooth(0.62, 0.82, t)
+    s.conduit = smooth(0.64, 0.8, t)
+    rotors.current.forEach((r, i) => (r.rotation.y += dt * (1.1 + (i % 4) * 0.2)))
+    ripples.at.set(0, 0)
+    ripples.strength = act === 0 ? 0.02 : 0.25 * s.ignition
+    mood.focusSize = 60
+    mood.focus.z -= 14
+    if (act === 1) {
+      mood.glowColor.set('#ffab66')
+      mood.glowGain = 2.4 * s.ignition
+      mood.glowAt.set(mood.origin.x, REACTOR_Y, mood.origin.z)
+      mood.keyGain *= 0.15 + 0.85 * s.ignition
     }
   })
 
   return (
     <group ref={group} position={HALL_POSITION.energy}>
-      {TURBINES.map((_, i) => (
-        <group key={i} ref={(g) => void (turbines.current[i] = g)} rotation-y={i * 1.3}>
-          <Model
-            id="turbine"
-            onModel={(root) => {
-              const rotor = findByName(root, 'Rotor')
-              if (rotor) rotors.current[i] = rotor
-            }}
-          />
-        </group>
-      ))}
-      <SolarField progress={() => v.current.solar} sunX={() => v.current.sun} />
-      <mesh ref={sun}>
-        <sphereGeometry args={[3.1, 48, 32]} />
-        <meshBasicMaterial color={[1.5, 0.62, 0.14]} toneMapped={false} fog={false} />
-      </mesh>
-      <Reactor progress={() => v.current.reactor} ignition={() => v.current.ignition} />
-      <City progress={() => v.current.city} />
-      <Conduits progress={() => v.current.conduit} />
+      <group ref={past}>
+        {TURBINES.map((p, i) => (
+          <group key={i} position={[p.x, -0.6, p.z]} rotation-y={i * 1.3} scale={p.s}>
+            <Model
+              id="turbine"
+              onModel={(root) => {
+                const rotor = findByName(root, 'Rotor')
+                if (rotor) rotors.current[i] = rotor
+                root.traverse((o) => {
+                  const mesh = o as Mesh
+                  if (!mesh.isMesh) return
+                  const m = (mesh.material as MeshStandardMaterial).clone()
+                  m.envMapIntensity = 0.35
+                  mesh.material = m
+                })
+              }}
+            />
+          </group>
+        ))}
+        <SolarField progress={() => v.current.solar} />
+        <Visitor look={3} position={[1.2, 0, 12]} />
+      </group>
+      <group ref={future}>
+        <Reactor progress={() => v.current.reactor} ignition={() => v.current.ignition} />
+        <Flare color="#ffb476" size={78} gain={() => v.current.ignition * 0.4} position={[0, REACTOR_Y, 0]} />
+        <City progress={() => v.current.city} />
+        <Conduits progress={() => v.current.conduit} />
+        <Visitor position={[-1.1, 0, 30]} />
+        <Visitor look={4} position={[-0.3, 0, 30.4]} scale={0.97} rotation-y={0.12} />
+      </group>
     </group>
   )
 }

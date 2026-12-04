@@ -1,78 +1,88 @@
 /**
- * Turns the data-driven shots into one continuous camera path.
- * Channels: position xyz, target xyz, fov, side (-1 subject left … +1 subject right).
- * Monotone cubic interpolation: no overshoot, and natural easing at every held shot.
+ * Turns the data-driven shots into camera paths, one per act. Inside an act the move is a single
+ * unbroken monotone cubic (no overshoot, natural easing); between acts the film cuts.
+ * Channels: position xyz, target xyz, fov, side (-1 subject left … +1 subject right), roll.
  */
+import { ACTS, TURN } from '@/config/acts'
+import { CHAPTERS, CHAPTER_RANGE, type Exhibition, type Vec3 } from '@/config/chapters'
 import { SEGMENTS } from '@/config/narration'
-import { CHAPTERS } from '@/config/chapters'
 import { HALL_POSITION } from '@/config/world'
 
 export const CHANNELS = 8
 type Key = { p: number; v: number[] }
-
-const SIDE: Record<string, number> = { intro: 0, past: 1, why: 1, shift: 0, future: -1, impact: -1 }
-
-function buildKeys(): Key[] {
-  const keys: Key[] = []
-  SEGMENTS.forEach((seg, i) => {
-    const hall = HALL_POSITION[seg.chapterId]
-    const [start, end] = seg.range
-    const len = end - start
-    const { position, target, drift, fov } = seg.camera
-    const side = SIDE[seg.trigger] ?? 0
-    const key = (p: number, pos: number[], tgt: number[], s = side): Key => ({
-      p,
-      v: [hall.x + pos[0], hall.y + pos[1], hall.z + pos[2], hall.x + tgt[0], hall.y + tgt[1], hall.z + tgt[2], fov, s],
-    })
-    const isExhibition = CHAPTERS[seg.chapter].kind === 'exhibition'
-    const leaving = seg.trigger === 'impact'
-    const arriving = seg.trigger === 'intro'
-
-    const a = i === 0 ? 0 : arriving ? 0.52 : 0.26
-    const b = leaving ? 0.66 : i === SEGMENTS.length - 1 ? 1 : 0.96
-    keys.push(key(start + len * a, position, target))
-    keys.push(key(start + len * b, drift, target))
-
-    const next = CHAPTERS[seg.chapter + 1]
-    if (leaving && isExhibition && next?.kind === 'exhibition') {
-      // leave through the rear opening of the hall, then down the promenade
-      const n = HALL_POSITION[next.id]
-      const dir = Math.sign(drift[0]) || 1
-      const ahead = [n.x - hall.x, 4.6, n.z - hall.z]
-      keys.push(key(start + len * 0.86, [dir * 5.5, 5, -19], [ahead[0] * 0.7, ahead[1], ahead[2] * 0.7], -0.3))
-      keys.push(key(end, [ahead[0] * 0.5, 4.2, ahead[2] * 0.5], ahead, 0))
-    }
-  })
-  return keys
+interface Path {
+  keys: Key[]
+  tangents: Float64Array[]
 }
 
-const keys = buildKeys()
-const N = keys.length
+const SIDE: Record<string, number> = { intro: 1, past: 1, why: 1, shift: 0, future: -1, impact: -1 }
 
-/** Fritsch–Carlson tangents, one set per channel. */
-const tangents: Float64Array[] = Array.from({ length: CHANNELS }, (_, c) => {
-  const d = new Float64Array(N - 1)
-  const m = new Float64Array(N)
-  for (let i = 0; i < N - 1; i++) d[i] = (keys[i + 1].v[c] - keys[i].v[c]) / (keys[i + 1].p - keys[i].p)
-  m[0] = d[0]
-  m[N - 1] = 0
-  for (let i = 1; i < N - 1; i++) {
-    if (d[i - 1] * d[i] <= 0) m[i] = 0
-    else {
-      const h0 = keys[i].p - keys[i - 1].p
-      const h1 = keys[i + 1].p - keys[i].p
-      const w1 = 2 * h1 + h0
-      const w2 = h1 + 2 * h0
-      m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+function tangentsOf(keys: Key[]): Float64Array[] {
+  const N = keys.length
+  return Array.from({ length: CHANNELS }, (_, c) => {
+    const d = new Float64Array(N - 1)
+    const m = new Float64Array(N)
+    for (let i = 0; i < N - 1; i++) d[i] = (keys[i + 1].v[c] - keys[i].v[c]) / (keys[i + 1].p - keys[i].p)
+    m[0] = d[0]
+    m[N - 1] = d[N - 2]
+    for (let i = 1; i < N - 1; i++) {
+      if (d[i - 1] * d[i] <= 0) m[i] = 0
+      else {
+        const h0 = keys[i].p - keys[i - 1].p
+        const h1 = keys[i + 1].p - keys[i].p
+        const w1 = 2 * h1 + h0
+        const w2 = h1 + 2 * h0
+        m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+      }
     }
-  }
-  return m
+    return m
+  })
+}
+
+const PATHS: Path[][] = ACTS.map((acts, chapter) => {
+  const hall = HALL_POSITION[CHAPTERS[chapter].id]
+  const [gs, ge] = CHAPTER_RANGE[chapter]
+  const { actShots } = CHAPTERS[chapter] as Exhibition
+  return acts.map(([from, to], act) => {
+    const keys: Key[] = []
+    const own = actShots?.[act]
+    if (own) {
+      const { pos, target: g, drift = pos, fov = 45 } = own
+      const key = (t: number, [x, y, z]: Vec3): Key => ({
+        p: gs + (ge - gs) * t,
+        v: [hall.x + x, hall.y + y, hall.z + z, hall.x + g[0], hall.y + g[1], hall.z + g[2], fov, to <= TURN ? 1 : -1],
+      })
+      keys.push(key(from, pos), key(to, drift))
+      return { keys, tangents: tangentsOf(keys) }
+    }
+    for (const seg of SEGMENTS) {
+      if (seg.chapter !== chapter) continue
+      let [a, b] = seg.local
+      const shift = seg.trigger === 'shift'
+      // the shift beat ends at the cut; what follows belongs to the future's first shot
+      if (shift) b = TURN
+      if (seg.trigger === 'future') a = TURN
+      if (b <= from + 1e-4 || a >= to - 1e-4) continue
+      const { position: s, target: g, drift: d, fov } = seg.camera
+      const side = SIDE[seg.trigger] ?? 0
+      const len = b - a
+      const first = a <= from + 1e-4
+      const last = b >= to - 1e-4
+      const at = (k: number, pos: number[]): Key => ({
+        p: gs + (ge - gs) * (a + len * k),
+        v: [hall.x + pos[0], hall.y + pos[1], hall.z + pos[2], hall.x + g[0], hall.y + g[1], hall.z + g[2], fov, side],
+      })
+      keys.push(at(first ? 0 : 0.24, s), at(last ? 1 : 0.9, d))
+    }
+    return { keys, tangents: tangentsOf(keys) }
+  })
 })
 
-/** Samples the path into `out` (length CHANNELS). */
-export function sampleCamera(p: number, out: Float64Array) {
+/** Samples the path of one act into `out` (length CHANNELS). */
+export function sampleCamera(chapter: number, act: number, p: number, out: Float64Array) {
+  const { keys, tangents } = PATHS[chapter][act]
   let lo = 0
-  let hi = N - 1
+  let hi = keys.length - 1
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1
     if (keys[mid].p <= p) lo = mid
@@ -86,10 +96,6 @@ export function sampleCamera(p: number, out: Float64Array) {
   const u3 = u2 * u
   for (let c = 0; c < CHANNELS; c++) {
     const t = tangents[c]
-    out[c] =
-      (2 * u3 - 3 * u2 + 1) * k0.v[c] +
-      (u3 - 2 * u2 + u) * h * t[lo] +
-      (-2 * u3 + 3 * u2) * k1.v[c] +
-      (u3 - u2) * h * t[hi]
+    out[c] = (2 * u3 - 3 * u2 + 1) * k0.v[c] + (u3 - 2 * u2 + u) * h * t[lo] + (-2 * u3 + 3 * u2) * k1.v[c] + (u3 - u2) * h * t[hi]
   }
 }

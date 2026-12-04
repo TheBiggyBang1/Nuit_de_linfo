@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { CHAPTERS } from '@/config/chapters'
 import { actions } from '@/lib/actions'
 import { getState, useStore } from '@/state/store'
+import { ChapterRail } from './ChapterRail'
 
 interface ControlProps {
   label: string
@@ -32,15 +33,16 @@ export function TopBar() {
   const menuOpen = useStore((s) => s.menuOpen)
   const ch = CHAPTERS[chapter]
   return (
-    <header className="flex items-center justify-between gap-4 px-5 pt-4 sm:px-8 sm:pt-6">
+    <header className="chrome absolute inset-x-0 top-0 z-20 flex h-[var(--bar-top)] items-center justify-between gap-4 px-4 sm:px-8">
       <div className="flex min-w-0 items-baseline gap-9">
-        <button type="button" onClick={actions.returnToOpening} className="wordmark legible pointer-events-auto cursor-pointer py-2 text-sm text-white" title="Return to the opening">
+        <button type="button" onClick={actions.returnToOpening} className="wordmark pointer-events-auto cursor-pointer py-2 text-sm text-white" title="Return to the opening">
           CHRONOS
         </button>
-        <p className="label legible hidden truncate text-ink md:block">
+        <p className="label hidden truncate text-ink md:block">
           {ch.kind === 'exhibition' ? `${String(ch.number).padStart(2, '0')}/06  ${ch.title}` : ch.title}
         </p>
       </div>
+      <ChapterRail />
       <nav aria-label="Narration and display controls" className="pointer-events-auto flex items-center">
         <Control label={playing ? 'Pause the guided tour' : 'Play the guided tour'} onClick={actions.togglePlay}>
           {playing ? <Pause {...icon} /> : <Play {...icon} />}

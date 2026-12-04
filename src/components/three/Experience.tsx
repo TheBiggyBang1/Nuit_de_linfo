@@ -2,7 +2,8 @@
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react'
-import { ACESFilmicToneMapping, NoToneMapping, PCFShadowMap } from 'three'
+import { NoToneMapping, PCFShadowMap } from 'three'
+import '@/lib/air'
 import { CHAPTER_RANGE, CHAPTERS } from '@/config/chapters'
 import { ASSETS, type AssetId } from '@/config/assets'
 import { QUALITY, type Tier } from '@/config/quality'
@@ -15,8 +16,8 @@ import { Atmosphere } from './Atmosphere'
 import { CameraRig } from './CameraRig'
 import { Effects } from './Effects'
 import { LightRig } from './LightRig'
-import { Museum } from './Museum'
-import { TimeRift } from './TimeRift'
+import { Passage } from './Passage'
+import { Water } from './Water'
 
 /** Scene code is split per hall and fetched as the visitor approaches. */
 const SCENES: Record<ChapterId, ComponentType> = {
@@ -116,15 +117,6 @@ function useAdaptiveDpr() {
   }
 }
 
-function ToneMapping() {
-  const post = useStore((s) => QUALITY[s.tier].post)
-  const gl = useThree((s) => s.gl)
-  useEffect(() => {
-    gl.toneMapping = post ? NoToneMapping : ACESFilmicToneMapping
-  }, [gl, post])
-  return null
-}
-
 /** `?debug`: renderer statistics on `window.__chronos`, and `window.__go(chapter, t)` to hold any moment. */
 function DebugStats() {
   const gl = useThree((s) => s.gl)
@@ -152,11 +144,11 @@ export default function Experience() {
   const debug = new URLSearchParams(location.search).has('debug')
   return (
     <Canvas
-      className="!fixed inset-0"
+      className="stage"
       dpr={dpr}
       shadows={shadows ? { type: PCFShadowMap } : false}
-      gl={{ antialias: tier === 'low' ? false : !QUALITY[tier].post, powerPreference: 'high-performance', stencil: false, alpha: false }}
-      camera={{ fov: 42, near: 0.1, far: 1600, position: [0, 46, 232] }}
+      gl={{ antialias: false, toneMapping: NoToneMapping, powerPreference: 'high-performance', stencil: false, alpha: false }}
+      camera={{ fov: 42, near: 0.1, far: 2400, position: [0, 4, 30] }}
       onCreated={({ gl }) => {
         gl.setClearColor('#000000')
         gl.domElement.addEventListener('webglcontextlost', (e) => {
@@ -170,16 +162,15 @@ export default function Experience() {
     >
       <PerformanceMonitor onChange={onChange} onDecline={onDecline} ms={300} iterations={8} bounds={() => [38, 58]} flipflops={6} />
       {debug && <DebugStats />}
-      <ToneMapping />
       <CameraRig />
-      <LightRig />
       <Atmosphere />
       <Suspense fallback={null}>
         <Studio />
       </Suspense>
-      <Museum />
+      <Water />
       <Halls />
-      <TimeRift />
+      <LightRig />
+      <Passage />
       <Effects />
     </Canvas>
   )

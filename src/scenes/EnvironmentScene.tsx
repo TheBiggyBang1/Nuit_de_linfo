@@ -1,6 +1,7 @@
 /**
- * Exhibition 06. Earth hangs alone over barren ground. Time turns, and life spreads outward
- * from the centre: grass, an instanced birch forest, water, and architecture that grows with it.
+ * Exhibition 06. Earth alone in the dark; then one valley, twice. First a dry lakebed among dead
+ * trees. After the turn, the same shore: water, grass, an instanced forest of honey locusts, and buildings
+ * that grow with it. Life spreads outward from where the visitor stood.
  */
 import { useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
@@ -17,45 +18,52 @@ import {
   MeshStandardMaterial,
   Object3D,
   ShaderMaterial,
+  Vector3,
   type Group,
   type Material,
   type Mesh,
 } from 'three'
 import { Model, ModelBoundary, findByName } from '@/components/three/Model'
 import { Planet } from '@/components/three/Planet'
+import { Visitor } from '@/components/three/Visitor'
+import { ripples } from '@/components/three/Water'
 import { HALL_POSITION } from '@/config/world'
 import { useAsset, useDisposable, useExhibit, useQuality } from '@/hooks/three'
+import { AIR, AIR_GLSL } from '@/lib/air'
 import { NOISE, SPRITE_FRAGMENT } from '@/lib/glsl'
-import { easeOutBack, lerp, rng, smooth } from '@/lib/math'
+import { easeOutBack, rng, smooth } from '@/lib/math'
+import { mood } from '@/lib/theme'
 
-const RADIUS = 26
-const POND = { x: 5.2, z: 6.2, r: 3.4 }
+const LAKE = { x: 1, z: -1, rx: 17, rz: 10 }
+/** How far life has spread when the spread is complete. */
+const SPREAD = 130
 
+const lakeDistance = (x: number, z: number) => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) + 0.1 * Math.sin(x * 0.4 + z * 0.23) + 0.05 * Math.sin(z * 1.1 - x * 0.7)
+
+/** The valley: a lake basin below zero, a gentle shore, hills at the horizon. */
 export function landHeight(x: number, z: number) {
   const r = Math.hypot(x, z)
-  const hills = Math.sin(x * 0.21 + 1) * Math.cos(z * 0.19) * 0.9 + Math.sin(x * 0.47 - z * 0.38) * 0.22
-  let y = hills * smooth(5, 14, r) + Math.max(0, (r - 15) / 10) * 1.6
-  y -= 0.75 * (1 - smooth(POND.r * 0.55, POND.r * 1.25, Math.hypot(x - POND.x, z - POND.z)))
-  // keep the visitor's line of sight low at the entrance
-  if (z > 8) y *= 1 - 0.75 * smooth(8, 16, z)
-  return y
+  const shore = smooth(0.82, 1.4, lakeDistance(x, z))
+  const gentle = 0.5 + Math.sin(x * 0.13 + 1) * Math.cos(z * 0.11) * 0.5 + Math.sin(x * 0.31 - z * 0.27) * 0.16
+  const hills = Math.pow(Math.abs(Math.sin(x * 0.013 + 1.2) * Math.cos(z * 0.011 - 0.4)), 1.2) * 34 * smooth(60, 190, r)
+  return -0.75 + shore * (0.75 + gentle) + hills + smooth(30, 80, r) * 1.2
 }
 
 type Life = { value: number }
 
 function Ground({ life }: { life: Life }) {
   const geometry = useDisposable(() => {
-    const rings = 64
-    const seg = 128
+    const rings = 130
+    const seg = 180
     const pos: number[] = []
     const idx: number[] = []
     for (let i = 0; i <= rings; i++)
       for (let j = 0; j <= seg; j++) {
-        const rad = (i / rings) * RADIUS
+        const rad = Math.pow(i / rings, 2.2) * 420
         const a = (j / seg) * Math.PI * 2
         const x = Math.cos(a) * rad
         const z = Math.sin(a) * rad
-        pos.push(x, landHeight(x, z) - Math.pow(smooth(RADIUS - 2.5, RADIUS, rad), 2) * 4, z)
+        pos.push(x, landHeight(x, z), z)
         if (i < rings && j < seg) {
           const k = i * (seg + 1) + j
           idx.push(k, k + 1, k + seg + 1, k + 1, k + seg + 2, k + seg + 1)
@@ -84,17 +92,17 @@ function Ground({ life }: { life: Life }) {
             vec2 c = id + vec2(i, j); vec2 o = vec2(hash13(vec3(c, 1.)), hash13(vec3(c, 7.)));
             float d = length(g - c - o); if (d < d1) { d2 = d1; d1 = d; } else d2 = min(d2, d); }
           float crack = smoothstep(.0, .09, d2 - d1);
-          vec3 dry = mix(vec3(.10, .085, .07), vec3(.2, .165, .13), n) * mix(.3, 1., crack);
+          vec3 dry = mix(vec3(.12, .1, .078), vec3(.27, .225, .17), n) * mix(.3, 1., crack);
           vec3 green = mix(vec3(.035, .11, .03), vec3(.12, .22, .055), smoothstep(.3, .75, n));
-          green = mix(green, vec3(.2, .17, .09), smoothstep(-.25, -.5, vLand.y));
-          float front = uLife * 34. - length(vLand.xz) - n * 3.;
+          green = mix(green, vec3(.2, .17, .09), smoothstep(.12, -.1, vLand.y));
+          float front = uLife * ${SPREAD}. - length(vLand.xz) - n * 5.;
           float alive = smoothstep(0., 2.2, front);
           diffuseColor.rgb = mix(dry, green, alive);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          totalEmissiveRadiance += vec3(.35, 1.1, .55) * smoothstep(1.1, 0., abs(front)) * step(.002, uLife) * step(uLife, .985) * .8;`,
+          totalEmissiveRadiance += vec3(.5, .9, .35) * smoothstep(1.6, 0., abs(front)) * step(.002, uLife) * step(uLife, .985) * .5;`,
         )
     }
     return m
@@ -104,9 +112,9 @@ function Ground({ life }: { life: Life }) {
 
 function Grass({ life }: { life: Life }) {
   const { particles } = useQuality()
-  const uniforms = useMemo(() => ({ uTime: { value: 0 }, uLife: life }), [life])
+  const uniforms = useMemo(() => ({ ...AIR, uTime: { value: 0 }, uLife: life }), [life])
   const { geometry, count } = useMemo(() => {
-    const n = Math.round(9000 * particles)
+    const n = Math.round(30000 * particles)
     const r = rng(60)
     const g = new BufferGeometry()
     g.setAttribute('position', new Float32BufferAttribute([-0.028, 0, 0, 0.028, 0, 0, -0.018, 0.5, 0, 0.018, 0.5, 0, 0, 1, 0], 3))
@@ -117,10 +125,10 @@ function Grass({ life }: { life: Life }) {
       let z = 0
       do {
         const a = r() * Math.PI * 2
-        const rad = Math.sqrt(r()) * 22
+        const rad = Math.pow(r(), 0.75) * 46
         x = Math.cos(a) * rad
         z = Math.sin(a) * rad
-      } while (Math.hypot(x - POND.x, z - POND.z) < POND.r * 1.05)
+      } while (lakeDistance(x, z) < 1.04)
       off.set([x, landHeight(x, z) - 0.02, z, r()], i * 4)
     }
     g.setAttribute('aOff', new InstancedBufferAttribute(off, 4))
@@ -132,26 +140,28 @@ function Grass({ life }: { life: Life }) {
         uniforms,
         side: DoubleSide,
         vertexShader: /* glsl */ `
-          attribute vec4 aOff; uniform float uTime, uLife; varying float vH; varying float vS; varying float vFog;
+          attribute vec4 aOff; uniform float uTime, uLife; varying float vH, vS; varying vec3 vView;
           void main(){
-            float grow = smoothstep(1., 4.5, uLife * 34. - length(aOff.xz) - aOff.w * 2.);
+            float grow = smoothstep(1., 4.5, uLife * ${SPREAD}. - length(aOff.xz) - aOff.w * 3.);
             float h = position.y; vH = h; vS = aOff.w;
             float a = aOff.w * 40.;
             vec3 p = vec3(position.x * cos(a), h * (.28 + aOff.w * .42) * grow, position.x * sin(a));
             float wind = sin(uTime * 1.4 + aOff.x * .5 + aOff.z * .4) + .4 * sin(uTime * 3.1 + aOff.x * 1.7);
             p.xz += vec2(.10, .05) * wind * h * h * grow + vec2(cos(a), sin(a)) * h * h * .1;
             vec4 mv = modelViewMatrix * vec4(p + aOff.xyz, 1.);
-            vFog = exp(-mv.z * mv.z * .000169);
+            vView = mv.xyz;
             gl_Position = projectionMatrix * mv;
             if (grow < .01) gl_Position = vec4(2., 2., 2., 1.);
           }`,
         fragmentShader: /* glsl */ `
-          varying float vH, vS, vFog;
+          ${AIR_GLSL}
+          varying float vH, vS; varying vec3 vView;
           void main(){
             vec3 c = mix(vec3(.012, .05, .014), mix(vec3(.11, .26, .045), vec3(.3, .33, .08), vS), vH);
-            gl_FragColor = vec4(c * (.55 + vH * .75) * mix(.4, 1., vFog), 1.);
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
+            // blades glow where the low sun shines through them
+            vec3 d = normalize(airWorld(vView));
+            c = c * (.4 + vH * .6) * (airMid + airHorizon) * .9 + airSunColor * c * vH * (.35 + 2.2 * pow(max(dot(d, airSun), 0.), 5.));
+            gl_FragColor = vec4(airApply(c, vView), 1.);
           }`,
       }),
     [uniforms],
@@ -164,7 +174,7 @@ function Grass({ life }: { life: Life }) {
   return <instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} />
 }
 
-// ── birch forest ──────────────────────────────────────────────────────────────
+// ── forest ────────────────────────────────────────────────────────────────────
 interface Part {
   geometry: BufferGeometry
   material: Material
@@ -202,7 +212,7 @@ function thinLeaves(source: BufferGeometry, keep: number, grow: number): BufferG
 
 function Forest({ life }: { life: Life }) {
   const { trees, fullTrees } = useQuality()
-  const { scene } = useAsset('birch')
+  const { scene } = useAsset('tree')
   const parts = useMemo(() => {
     scene.updateMatrixWorld(true)
     const inverse = scene.matrixWorld.clone().invert()
@@ -213,7 +223,13 @@ function Forest({ life }: { life: Life }) {
       if (!mesh.isMesh) return
       const material = mesh.material as Material
       const matrix = inverse.clone().multiply(mesh.matrixWorld)
+      // the locust brings its own lighter copy
+      if (/_far$/.test(mesh.name)) {
+        lod.push({ geometry: mesh.geometry, material, matrix })
+        return
+      }
       full.push({ geometry: mesh.geometry, material, matrix })
+      if (scene.getObjectByName('leaf_far')) return
       if (/leaf|leaves|canopy/i.test(material.name)) lod.push({ geometry: thinLeaves(mesh.geometry, 4, 1.95), material, matrix })
       else if (/bark/i.test(material.name)) lod.push({ geometry: mesh.geometry, material, matrix })
     })
@@ -225,15 +241,14 @@ function Forest({ life }: { life: Life }) {
     let guard = 0
     while (list.length < trees && guard++ < 8000) {
       const a = r() * Math.PI * 2
-      const rad = 7 + Math.sqrt(r()) * 16.5
+      const rad = 14 + r() * 44
       const x = Math.cos(a) * rad
-      const z = Math.sin(a) * rad
-      // a clearing for the camera, the pond and the towers
-      if (z > 5 && Math.abs(x) < 4 + z * 0.35) continue
-      if (Math.hypot(x - POND.x, z - POND.z) < POND.r + 1.2) continue
-      if (TOWERS.some((t) => Math.hypot(x - t.x, z - t.z) < t.r + 1.6)) continue
-      if (list.some((t) => Math.hypot(t.x - x, t.z - z) < 1.5)) continue
-      list.push({ x, z, s: 0.75 + r() * 0.7, yaw: r() * 6.28, d: rad })
+      const z = Math.sin(a) * rad * 0.9 - 6
+      // open water, and a clear line of sight from the shore
+      if (lakeDistance(x, z) < 1.25) continue
+      if (z > 2 && Math.abs(x) < 13) continue
+      if (list.some((t) => Math.hypot(t.x - x, t.z - z) < 2.6)) continue
+      list.push({ x, z, s: 1.7 + r() * 1.2, yaw: r() * 6.28, d: Math.hypot(x, z) })
     }
     return list.sort((p, q) => p.d - q.d)
   }, [trees])
@@ -256,12 +271,12 @@ function TreeLayer({ part, plan, life }: { part: Part; plan: { x: number; z: num
   useFrame(() => {
     const mesh = ref.current
     if (!mesh) return
-    mesh.visible = life.value > 0.1
+    mesh.visible = life.value > 0.05
     // matrices only change while the forest is growing
     if (Math.abs(life.value - last.current) < 0.0005) return
     last.current = life.value
     plan.forEach((t, i) => {
-      const k = easeOutBack(smooth(0, 9, life.value * 36 - t.d))
+      const k = easeOutBack(smooth(0, 14, life.value * SPREAD - t.d))
       dummy.position.set(t.x, landHeight(t.x, t.z) - 0.05, t.z)
       dummy.rotation.y = t.yaw
       dummy.scale.setScalar(Math.max(0.0001, t.s * k))
@@ -275,10 +290,10 @@ function TreeLayer({ part, plan, life }: { part: Part; plan: { x: number; z: num
 
 // ── living architecture ───────────────────────────────────────────────────────
 const TOWERS = [
-  { x: -8.5, z: -9.5, r: 1.9, floors: 11 },
-  { x: -3.2, z: -13.5, r: 2.3, floors: 15 },
-  { x: 4.2, z: -12, r: 2, floors: 12 },
-  { x: 10, z: -8.6, r: 1.7, floors: 8 },
+  { x: -30, z: -62, r: 1.9, floors: 11, s: 3 },
+  { x: -10, z: -80, r: 2.3, floors: 17, s: 3.2 },
+  { x: 17, z: -74, r: 2, floors: 13, s: 3 },
+  { x: 38, z: -60, r: 1.7, floors: 8, s: 2.8 },
 ] as const
 
 function Towers({ life }: { life: Life }) {
@@ -321,7 +336,7 @@ function Towers({ life }: { life: Life }) {
       if (!g) return
       const k = smooth(0.45 + i * 0.05, 0.85 + i * 0.05, life.value)
       g.visible = k > 0.005
-      g.scale.set(0.6 + 0.4 * k, Math.max(0.001, k), 0.6 + 0.4 * k)
+      g.scale.set(0.6 + 0.4 * k, Math.max(0.001, k), 0.6 + 0.4 * k).multiplyScalar(TOWERS[i].s)
     })
   })
   return (
@@ -346,46 +361,7 @@ function Towers({ life }: { life: Life }) {
 }
 const radiusAt = (t: { r: number; floors: number }, f: number) => t.r * (0.74 + 0.26 * Math.sin((f / t.floors) * 5 + t.r)) * (1 - (f / t.floors) * 0.35)
 
-// ── water, light and wings ────────────────────────────────────────────────────
-function Pond({ life }: { life: Life }) {
-  const ref = useRef<Mesh>(null)
-  const uniforms = useMemo(() => ({ uTime: { value: 0 }, uLife: life }), [life])
-  const material = useDisposable(
-    () =>
-      new ShaderMaterial({
-        uniforms,
-        transparent: true,
-        vertexShader: `varying vec3 vP; varying vec3 vV; void main(){ vP = position; vec4 w = modelMatrix * vec4(position, 1.); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: /* glsl */ `
-          ${NOISE}
-          uniform float uTime, uLife; varying vec3 vP; varying vec3 vV;
-          void main(){
-            vec2 p = vP.xy;
-            float a = vnoise(vec3(p * 2.2, uTime * .5)), b = vnoise(vec3(p * 2.2 + 5., uTime * .6));
-            vec3 n = normalize(vec3((a - .5) * .5, 1., (b - .5) * .5));
-            float f = pow(max(1. - max(dot(n, vV), 0.), 0.), 3.);
-            vec3 c = mix(vec3(.012, .12, .13), vec3(.62, .52, .34), f);
-            c += vec3(.16, .3, .3) * smoothstep(.62, .8, vnoise(vec3(p * vec2(1.4, 5.) + uTime * .3, uTime * .4))) * .5;
-            vec3 h = normalize(normalize(vec3(.45, .75, .5)) + vV);
-            c += vec3(1., .85, .6) * pow(max(dot(n, h), 0.), 180.) * 1.6;
-            gl_FragColor = vec4(c, .92 * smoothstep(.15, .4, uLife));
-            #include <tonemapping_fragment>
-            #include <colorspace_fragment>
-          }`,
-      }),
-    [uniforms],
-  )
-  useFrame(({ clock }) => {
-    uniforms.uTime.value = clock.elapsedTime
-    if (ref.current) ref.current.visible = life.value > 0.15
-  })
-  return (
-    <mesh ref={ref} material={material} rotation-x={-Math.PI / 2} position={[POND.x, landHeight(POND.x, POND.z) + 0.42, POND.z]}>
-      <circleGeometry args={[POND.r * 1.02, 64]} />
-    </mesh>
-  )
-}
-
+// ── light and wings ───────────────────────────────────────────────────────────
 function Pollen({ life }: { life: Life }) {
   const { particles } = useQuality()
   const dpr = useThree((s) => s.viewport.dpr)
@@ -411,13 +387,13 @@ function Pollen({ life }: { life: Life }) {
         vertexShader: /* glsl */ `
           attribute vec4 aSeed; uniform float uTime, uLife, uDpr; varying vec3 vColor; varying float vAlpha;
           void main(){
-            float a = aSeed.x * 6.28 + uTime * .04, r = 2. + aSeed.y * 17.;
+            float a = aSeed.x * 6.28 + uTime * .04, r = 2. + aSeed.y * 26.;
             float y = fract(aSeed.z + uTime * (.012 + aSeed.w * .02));
             vec3 p = vec3(cos(a) * r, .4 + y * 8., sin(a) * r) + vec3(sin(uTime * .6 + aSeed.w * 30.), 0., cos(uTime * .5 + aSeed.w * 20.)) * .6;
             vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
             vColor = mix(vec3(1.2, .95, .5), vec3(.6, 1.2, .7), aSeed.w);
             vAlpha = smoothstep(.4, .9, uLife) * smoothstep(0., .15, y) * smoothstep(1., .6, y) * .8;
-            gl_PointSize = (.5 + aSeed.y) * 60. / -mv.z * uDpr;
+            gl_PointSize = (.5 + aSeed.y) * 46. / -mv.z * uDpr;
           }`,
         fragmentShader: SPRITE_FRAGMENT,
       }),
@@ -459,14 +435,14 @@ function Birds({ life }: { life: Life }) {
           attribute vec3 aSeed; uniform float uTime, uLife;
           void main(){
             float a = uTime * (.16 + aSeed.x * .06) + aSeed.y * 1.4;
-            float R = 13. + aSeed.z * 5.;
+            float R = 26. + aSeed.z * 12.;
             vec3 p = position * .55; p.y += abs(position.x) * sin(uTime * 7. + aSeed.x * 20.) * .45;
             float c = cos(-a), s = sin(-a);
             p.xz = mat2(c, -s, s, c) * p.xz;
-            p += vec3(cos(a) * R, 10. + aSeed.x * 4. + sin(uTime * .5 + aSeed.y * 9.) * .7, sin(a) * R - 5.);
+            p += vec3(cos(a) * R, 17. + aSeed.x * 7. + sin(uTime * .5 + aSeed.y * 9.) * 1.4, sin(a) * R - 26.);
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
           }`,
-        fragmentShader: `uniform float uLife; void main(){ gl_FragColor = vec4(vec3(.82, .88, .86), smoothstep(.65, .9, uLife) * .9); }`,
+        fragmentShader: `uniform float uLife; void main(){ gl_FragColor = vec4(vec3(.05, .07, .07), smoothstep(.65, .9, uLife) * .9); }`,
       }),
     [uniforms],
   )
@@ -475,76 +451,172 @@ function Birds({ life }: { life: Life }) {
 }
 
 const MILLS = [
-  [-15, -10],
-  [14.5, -14],
-  [17, -3],
+  [-52, -84],
+  [56, -92],
+  [70, -52],
 ] as const
+
+/** What the drought left standing. */
+function DeadTrees() {
+  const { scene } = useAsset('tree')
+  const parts = useMemo(() => {
+    scene.updateMatrixWorld(true)
+    const inverse = scene.matrixWorld.clone().invert()
+    const list: { geometry: BufferGeometry; matrix: Matrix4; far: boolean }[] = []
+    scene.traverse((o) => {
+      const mesh = o as Mesh
+      if (mesh.isMesh && /bark|trunk|branch/i.test((mesh.material as Material).name)) list.push({ geometry: mesh.geometry, matrix: inverse.clone().multiply(mesh.matrixWorld), far: /_far$/.test(mesh.name) })
+    })
+    // only the nearest tree needs every twig, when there is a lighter copy
+    const lighter = list.some((p) => p.far)
+    return list.map((p) => ({ ...p, from: p.far ? 1 : 0, to: lighter && !p.far ? 1 : Infinity }))
+  }, [scene])
+  const material = useDisposable(() => new MeshStandardMaterial({ color: '#2b241d', roughness: 1 }), [])
+  const plan = useMemo(() => {
+    const r = rng(1930)
+    const list = [{ x: -5.4, z: 3.4, s: 2.1, yaw: 1, lean: 0.08 }]
+    while (list.length < 34) {
+      const a = r() * 6.28
+      const rad = 15 + r() * 55
+      const x = Math.cos(a) * rad
+      const z = Math.sin(a) * rad - 10
+      if (z > 4 && Math.abs(x) < 10) continue
+      list.push({ x, z, s: 1.4 + r() * 1.1, yaw: r() * 6, lean: (r() - 0.5) * 0.3 })
+    }
+    return list
+  }, [])
+  const refs = useRef<(InstancedMesh | null)[]>([])
+  useLayoutEffect(() => {
+    const d = new Object3D()
+    const m = new Matrix4()
+    parts.forEach((p, k) => {
+      plan.slice(p.from, p.to).forEach((t, i) => {
+        d.position.set(t.x, landHeight(t.x, t.z) - 0.1, t.z)
+        d.rotation.set(t.lean, t.yaw, t.lean * 0.6)
+        d.scale.setScalar(t.s)
+        d.updateMatrix()
+        refs.current[k]?.setMatrixAt(i, m.multiplyMatrices(d.matrix, p.matrix))
+      })
+      const mesh = refs.current[k]
+      if (mesh) mesh.instanceMatrix.needsUpdate = true
+    })
+  }, [parts, plan])
+  return parts.map((p, k) => (
+    <instancedMesh key={k} ref={(x) => void (refs.current[k] = x)} args={[p.geometry, material, plan.slice(p.from, p.to).length]} castShadow frustumCulled={false} dispose={null} />
+  ))
+}
+
+/** Thousands of crowns that only ever read as silhouettes in the haze. */
+function DistantForest({ life }: { life: Life }) {
+  const { trees } = useQuality()
+  const COUNT = trees * 9
+  const geometry = useDisposable(() => {
+    const g = new IcosahedronGeometry(1, 2)
+    const p = g.getAttribute('position')
+    const r = rng(8)
+    const v = new Vector3()
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i)
+      const n = 0.86 + 0.22 * Math.sin(v.x * 7 + v.y * 5) * Math.cos(v.z * 8 + v.y * 3) + r() * 0.1
+      p.setXYZ(i, v.x * n, v.y * 1.75 * n + 1.6, v.z * n)
+    }
+    g.computeVertexNormals()
+    return g
+  }, [])
+  const material = useDisposable(() => new MeshStandardMaterial({ color: '#3f5a2a', roughness: 1, flatShading: true, envMapIntensity: 0.2 }), [])
+  const plan = useMemo(() => {
+    const r = rng(66)
+    return Array.from({ length: COUNT }, () => {
+      const a = r() * Math.PI * 2
+      const rad = 56 + Math.pow(r(), 0.8) * 120
+      return { x: Math.cos(a) * rad, z: Math.sin(a) * rad, s: 2.2 + r() * 2, yaw: r() * 6, d: rad }
+    }).filter((t) => !TOWERS.some((k) => Math.hypot(k.x - t.x, k.z - t.z) < 11))
+  }, [COUNT])
+  const ref = useRef<InstancedMesh>(null)
+  const last = useRef(-1)
+  const dummy = useMemo(() => new Object3D(), [])
+  useFrame(() => {
+    const m = ref.current
+    if (!m) return
+    m.visible = life.value > 0.3
+    if (Math.abs(life.value - last.current) < 0.0005) return
+    last.current = life.value
+    plan.forEach((t, i) => {
+      const k = smooth(0, 30, life.value * SPREAD * 1.5 - t.d)
+      dummy.position.set(t.x, landHeight(t.x, t.z) - 0.4, t.z)
+      dummy.rotation.y = t.yaw
+      dummy.scale.setScalar(Math.max(0.0001, t.s * k))
+      dummy.updateMatrix()
+      m.setMatrixAt(i, dummy.matrix)
+    })
+    m.instanceMatrix.needsUpdate = true
+  })
+  return <instancedMesh ref={ref} args={[geometry, material, plan.length]} frustumCulled={false} />
+}
 
 export function EnvironmentScene() {
   const earth = useRef<Group>(null)
-  const mills = useRef<(Group | null)[]>([])
+  const valley = useRef<Group>(null)
+  const dry = useRef<Group>(null)
+  const alive = useRef<Group>(null)
   const rotors = useRef<Object3D[]>([])
-  const sun = useRef<Mesh>(null)
   const life = useMemo<Life>(() => ({ value: 0 }), [])
-  const halo = useRef(1)
 
-  const group = useExhibit('environment', ({ t, dt, active }) => {
-    life.value = smooth(0.46, 0.8, t)
-    const leave = smooth(0.46, 0.6, t)
-    if (earth.current) {
-      const k = smooth(0.0, 0.12, t)
-      earth.current.position.set(0, lerp(7.4, 26, leave), lerp(0, -34, leave))
-      earth.current.scale.setScalar(0.6 + 0.4 * k)
-      earth.current.visible = leave < 0.995
-    }
-    halo.current = 1 - leave
-    mills.current.forEach((g, i) => {
-      const k = smooth(0.62 + i * 0.03, 0.78 + i * 0.03, t)
-      if (!g) return
-      g.visible = k > 0.005
-      g.scale.setScalar(Math.max(0.001, k * 1.15))
-    })
-    rotors.current.forEach((r) => (r.rotation.y += dt * 1.3))
-    if (sun.current) {
-      sun.current.position.set(-16, lerp(-8, 11, smooth(0.5, 0.8, t)), -70)
-      sun.current.visible = active && t > 0.5
-    }
+  const group = useExhibit('environment', ({ t, dt, act }) => {
+    life.value = act < 2 ? 0 : 0.16 + 0.84 * smooth(0.53, 0.74, t)
+    if (earth.current) earth.current.visible = act === 0
+    if (valley.current) valley.current.visible = act > 0
+    if (dry.current) dry.current.visible = act === 1
+    if (alive.current) alive.current.visible = act === 2
+    rotors.current.forEach((r) => (r.rotation.y += dt * 0.9))
+    ripples.at.set(LAKE.x, LAKE.z)
+    ripples.strength = 0.02
+    mood.focusSize = 44
+    mood.focus.z -= 8
   })
 
   return (
     <group ref={group} position={HALL_POSITION.environment}>
-      <group position-y={0.06}>
-        <Ground life={life} />
-        <Grass life={life} />
-        <ModelBoundary fallback={null}>
-          <Suspense fallback={null}>
-            <Forest life={life} />
-          </Suspense>
-        </ModelBoundary>
-        <Towers life={life} />
-        <Pond life={life} />
-        {MILLS.map(([x, z], i) => (
-          <group key={i} ref={(g) => void (mills.current[i] = g)} position={[x, landHeight(x, z) - 0.2, z]}>
-            <Model
-              id="turbine"
-              onModel={(root) => {
-                const rotor = findByName(root, 'Rotor')
-                if (rotor) rotors.current[i] = rotor
-              }}
-            />
-          </group>
-        ))}
-        <Pollen life={life} />
-        <Birds life={life} />
-      </group>
       <group ref={earth}>
-        <Planet id="earth" radius={3.5} spin={0.08} atmosphere="#5fb0ff" glow={() => halo.current} />
+        <Planet id="earth" radius={11} spin={0.05} atmosphere="#5fb0ff" light={1.7} sun={[-0.8, 0.28, 0.34]} />
       </group>
-      <mesh ref={sun}>
-        <sphereGeometry args={[4, 32, 24]} />
-        <meshBasicMaterial color={[3, 2.3, 1.4]} toneMapped={false} fog={false} />
-      </mesh>
+      <group ref={valley}>
+        <Ground life={life} />
+        <group ref={dry}>
+          <ModelBoundary fallback={null}>
+            <Suspense fallback={null}>
+              <DeadTrees />
+            </Suspense>
+          </ModelBoundary>
+          <Visitor look={3} position={[1.5, landHeight(1.5, 5), 5]} />
+        </group>
+        <group ref={alive}>
+          <Grass life={life} />
+          <ModelBoundary fallback={null}>
+            <Suspense fallback={null}>
+              <Forest life={life} />
+            </Suspense>
+          </ModelBoundary>
+          <DistantForest life={life} />
+          <Towers life={life} />
+          {MILLS.map(([x, z], i) => (
+            <group key={i} position={[x, landHeight(x, z) - 0.2, z]} scale={3.2}>
+              <Model
+                id="turbine"
+                onModel={(root) => {
+                  const rotor = findByName(root, 'Rotor')
+                  if (rotor) rotors.current[i] = rotor
+                }}
+              />
+            </group>
+          ))}
+          <Pollen life={life} />
+          <Birds life={life} />
+          <Visitor position={[-3.2, landHeight(-3.2, 10.6), 10.6]} rotation-y={0.1} />
+          <Visitor look={1} position={[-2.5, landHeight(-2.5, 10.9), 10.9]} scale={0.96} />
+          <Visitor look={2} position={[-1.8, landHeight(-1.8, 10.7), 10.7]} rotation-y={-0.1} scale={0.98} />
+        </group>
+      </group>
     </group>
   )
 }
-
