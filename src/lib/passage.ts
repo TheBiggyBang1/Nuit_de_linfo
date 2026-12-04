@@ -29,7 +29,7 @@ export function updatePassage(reduced: boolean) {
   }
   for (const cut of CUTS[c]) {
     const isTurn = cut === TURN
-    const k = 1 - smooth(0.004, isTurn ? 0.05 : 0.032, Math.abs(t - cut))
+    const k = 1 - smooth(0.004, isTurn ? 0.05 : 0.3 / CHAPTERS[c].weight, Math.abs(t - cut))
     if (k > w) {
       w = k
       side = t < cut ? -1 : 1

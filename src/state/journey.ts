@@ -3,7 +3,7 @@
  * read inside useFrame. Anything that should re-render UI lives in `store.ts` instead.
  */
 import { actAt } from '@/config/acts'
-import { CHAPTERS, CHAPTER_RANGE } from '@/config/chapters'
+import { CHAPTERS, CHAPTER_RANGE, type Milestone } from '@/config/chapters'
 import { clamp01, damp } from '@/lib/math'
 
 export const journey = {
@@ -62,8 +62,8 @@ export function stepJourney(dt: number, reduced: boolean) {
  * to 2046 when time turns. The prologue waits at 2006 and the finale rests on 2046.
  */
 /** Chapter-local position at which a milestone appears. */
-export const milestoneAt = (era: 'past' | 'future', i: number, count: number) =>
-  era === 'past' ? 0.175 + (0.14 * i) / count : 0.585 + (0.15 * i) / count
+export const milestoneAt = (era: 'past' | 'future', i: number, list: Milestone[]) =>
+  list[i].at ?? (era === 'past' ? 0.175 + (0.14 * i) / list.length : 0.585 + (0.15 * i) / list.length)
 
 /** The dial reaches each documented year exactly as its milestone appears. */
 const DIALS: [number, number][][] = CHAPTERS.map((ch) =>
@@ -71,7 +71,7 @@ const DIALS: [number, number][][] = CHAPTERS.map((ch) =>
     ? []
     : [
         [0.12, 2006],
-        ...ch.past.milestones.map((m, i, all): [number, number] => [milestoneAt('past', i, all.length), m.year]),
+        ...ch.past.milestones.map((m, i, all): [number, number] => [milestoneAt('past', i, all), m.year]),
         [0.36, 2026],
         [0.47, 2026],
         [0.57, 2046],

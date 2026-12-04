@@ -1,5 +1,5 @@
 /** Hooks shared by the exhibits. */
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { use, useEffect, useMemo, useRef, type DependencyList } from 'react'
 import type { Group, Vector3 } from 'three'
 import type { AssetId } from '@/config/assets'
@@ -14,6 +14,9 @@ import { useStore } from '@/state/store'
 export const useAsset = (id: AssetId): LoadedAsset => use(loadAsset(id))
 
 export const useQuality = (): QualitySettings => QUALITY[useStore((s) => s.tier)]
+
+/** True on a screen held upright, where the sides of a wide composition are out of frame. */
+export const usePortrait = () => useThree((s) => s.size.width < s.size.height)
 
 /** Creates a disposable resource and frees it when the exhibit unmounts. */
 export function useDisposable<T extends { dispose(): void }>(create: () => T, deps: DependencyList): T {

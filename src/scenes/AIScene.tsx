@@ -378,7 +378,7 @@ export function AIScene() {
       <group ref={future}>
         <Mind reach={reach} />
         <Lamps reach={reach} />
-        <Visitor position={[0.1, 0, 4.4]} scale={0.66} rotation-y={-0.2} />
+        <Visitor look={1} position={[0.1, 0, 4.4]} rotation-y={-0.2} />
       </group>
     </group>
   )

@@ -21,6 +21,8 @@ export interface Milestone {
   year: number
   title: string
   text: string
+  /** Chapter-local moment it appears, where the even spacing does not suit its place. */
+  at?: number
 }
 
 export type BeatKind = 'intro' | 'past' | 'why' | 'shift' | 'future' | 'impact'
@@ -39,6 +41,10 @@ export interface Exhibition {
   future: { headline: string; milestones: Milestone[] }
   impact: string
   shots: Record<BeatKind, Shot>
+  /** Beats that do not follow the common timing. */
+  beats?: Partial<Record<BeatKind, [number, number]>>
+  /** One continuous shot per act, where a beat crosses several places. */
+  actShots?: (Shot | undefined)[]
 }
 
 export interface Passage {
@@ -71,7 +77,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Between two worlds',
     subtitle: 'Arrival',
     weight: 8,
-    assets: ['earth'],
+    assets: ['earth', 'man'],
     // three lines in orbit, then three before the gate
     shots: [
       { pos: [0, 12, 45], target: [0, 10, -20], drift: [5, 11.4, 41], fov: 40 },
@@ -89,7 +95,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Artificial Intelligence',
     subtitle: 'Machines that learn',
     weight: 9.5,
-    assets: [],
+    assets: ['man'],
     past: {
       headline: 'Machines began to learn from examples',
       milestones: [
@@ -124,7 +130,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Medicine',
     subtitle: 'The code of life',
     weight: 9.5,
-    assets: ['syringe', 'dna'],
+    assets: ['syringe', 'dna', 'heart', 'man'],
     past: {
       headline: 'We learned to read life, then to edit it',
       milestones: [
@@ -158,14 +164,15 @@ export const CHAPTERS: Chapter[] = [
     number: 3,
     title: 'Space',
     subtitle: 'From observers to travellers',
-    weight: 11,
-    assets: ['jwst', 'mars', 'rover'],
+    weight: 14,
+    assets: ['falcon', 'rover', 'jwst', 'ship', 'astronaut'],
+    beats: { intro: [0, 0.13], past: [0.13, 0.4], why: [0.4, 0.48], shift: [0.48, 0.57] },
     past: {
       headline: 'We sent our eyes and wheels ahead of us',
       milestones: [
-        { year: 2015, title: 'Rockets return', text: 'A Falcon 9 booster lands upright after an orbital launch.' },
-        { year: 2021, title: 'Perseverance on Mars', text: 'The rover lands in Jezero crater; Ingenuity makes the first powered flight on another planet.' },
-        { year: 2022, title: 'Webb’s first images', text: 'The James Webb Space Telescope reveals galaxies from the early universe.' },
+        { year: 2015, at: 0.145, title: 'Rockets return', text: 'A Falcon 9 booster lands upright after an orbital launch.' },
+        { year: 2021, at: 0.22, title: 'Perseverance on Mars', text: 'The rover lands in Jezero crater; Ingenuity makes the first powered flight on another planet.' },
+        { year: 2022, at: 0.312, title: 'Webb’s first images', text: 'The James Webb Space Telescope reveals galaxies from the early universe.' },
       ],
     },
     why: 'Reusable boosters lowered the price of reaching orbit. Webb looked back more than 13 billion years, while a rover collected rock that may hold traces of ancient life.',
@@ -179,13 +186,19 @@ export const CHAPTERS: Chapter[] = [
     },
     impact: 'Learning to live with almost nothing would teach us to recycle every drop and breath, on Mars and at home.',
     shots: {
-      intro: { pos: [3, -2, 27], target: [0, 0.6, 0], drift: [1, -0.6, 21], fov: 38 },
-      past: { pos: [-11, 2.6, 13], target: [0, 0.6, 0], drift: [-7, 4, 10], fov: 40 },
-      why: { pos: [6.4, 0.9, 10], target: [0, 1.5, 0], drift: [8.4, 1.3, 6.6], fov: 36 },
-      shift: { pos: [3.4, 1.1, 8], target: [0, 1.5, 0], drift: [1.4, 1.3, 6.4], fov: 40 },
+      intro: { pos: [13, 2, 52], target: [-5, 10, 0], drift: [4, 3.4, 45], fov: 38 },
+      past: { pos: [6.4, 0.9, 10], target: [0, 1.5, 0], drift: [8.4, 1.3, 6.6], fov: 36 },
+      why: { pos: [-11, 2.6, 13], target: [0, 0.6, 0], drift: [-7, 4, 10], fov: 40 },
+      shift: { pos: [-11, 2.6, 13], target: [0, 0.6, 0], drift: [-7, 4, 10], fov: 40 },
       future: { pos: [7, 2.2, 24], target: [0, 3.6, -16], drift: [3, 3, 18], fov: 40 },
       impact: { pos: [-3, 1.5, 12], target: [0.4, 3.2, -24], drift: [-1.8, 1.6, 9], fov: 42 },
     },
+    // the landing, the rover, the telescope; the settlement follows the beats
+    actShots: [
+      { pos: [13, 2, 52], target: [-5, 10, 0], drift: [4, 3.4, 45], fov: 38 },
+      { pos: [6.4, 0.9, 10], target: [0, 1.5, 0], drift: [8.4, 1.3, 6.6], fov: 36 },
+      { pos: [-12, 2.8, 16.5], target: [-0.8, -0.9, 0], drift: [-8.6, 4.2, 15], fov: 33 },
+    ],
   },
   {
     kind: 'exhibition',
@@ -194,7 +207,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Energy',
     subtitle: 'The power of a star',
     weight: 9.5,
-    assets: ['turbine'],
+    assets: ['turbine', 'man'],
     past: {
       headline: 'Sun and wind became mainstream power',
       milestones: [
@@ -229,7 +242,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Human Body',
     subtitle: 'Where thought becomes motion',
     weight: 9.5,
-    assets: [],
+    assets: ['man', 'violetArm', 'robotArm'],
     past: {
       headline: 'Thought learned to move machines',
       milestones: [
@@ -265,7 +278,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'Environment',
     subtitle: 'The only home we know',
     weight: 11,
-    assets: ['earth', 'birch', 'turbine'],
+    assets: ['earth', 'tree', 'turbine', 'man'],
     past: {
       headline: 'We saw how fragile it was, and agreed to act',
       milestones: [
@@ -299,7 +312,7 @@ export const CHAPTERS: Chapter[] = [
     title: 'The next twenty years',
     subtitle: '2046',
     weight: 12,
-    assets: ['earth', 'dna', 'mars', 'turbine', 'birch'],
+    assets: ['earth', 'dna', 'mars', 'turbine', 'tree', 'man'],
     shots: [
       { pos: [-5, 1.5, 27], target: [0, 13, -110], drift: [-4, 1.7, 22], fov: 38 },
       { pos: [8, 2, 17], target: [0, 18, -110], drift: [11, 3, 13], fov: 42 },

@@ -4,7 +4,7 @@
  * Channels: position xyz, target xyz, fov, side (-1 subject left … +1 subject right), roll.
  */
 import { ACTS, TURN } from '@/config/acts'
-import { CHAPTERS, CHAPTER_RANGE } from '@/config/chapters'
+import { CHAPTERS, CHAPTER_RANGE, type Exhibition, type Vec3 } from '@/config/chapters'
 import { SEGMENTS } from '@/config/narration'
 import { HALL_POSITION } from '@/config/world'
 
@@ -42,8 +42,19 @@ function tangentsOf(keys: Key[]): Float64Array[] {
 const PATHS: Path[][] = ACTS.map((acts, chapter) => {
   const hall = HALL_POSITION[CHAPTERS[chapter].id]
   const [gs, ge] = CHAPTER_RANGE[chapter]
-  return acts.map(([from, to]) => {
+  const { actShots } = CHAPTERS[chapter] as Exhibition
+  return acts.map(([from, to], act) => {
     const keys: Key[] = []
+    const own = actShots?.[act]
+    if (own) {
+      const { pos, target: g, drift = pos, fov = 45 } = own
+      const key = (t: number, [x, y, z]: Vec3): Key => ({
+        p: gs + (ge - gs) * t,
+        v: [hall.x + x, hall.y + y, hall.z + z, hall.x + g[0], hall.y + g[1], hall.z + g[2], fov, to <= TURN ? 1 : -1],
+      })
+      keys.push(key(from, pos), key(to, drift))
+      return { keys, tangents: tangentsOf(keys) }
+    }
     for (const seg of SEGMENTS) {
       if (seg.chapter !== chapter) continue
       let [a, b] = seg.local

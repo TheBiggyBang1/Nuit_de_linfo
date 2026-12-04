@@ -11,7 +11,8 @@ const gate = SEGMENTS.find((s) => s.id === 'prologue-04')?.local[0] ?? 0.5
 export const CUTS: number[][] = CHAPTERS.map((c) => {
   if (c.id === 'prologue') return [gate]
   if (c.kind === 'passage') return []
-  return c.id === 'space' || c.id === 'environment' ? [0.35, TURN] : [TURN]
+  if (c.id === 'space') return [0.215, 0.305, TURN]
+  return c.id === 'environment' ? [0.35, TURN] : [TURN]
 })
 
 /** [start, end] of every act, chapter-local. */

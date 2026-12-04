@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRef } from 'react'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { actAt, TURN } from '@/config/acts'
+import { ACTS } from '@/config/acts'
 import { CHAPTER_RANGE } from '@/config/chapters'
 import { segmentAt } from '@/config/narration'
 import { CHANNELS, sampleCamera } from '@/lib/cameraPath'
@@ -36,15 +36,15 @@ export function CameraRig() {
 
     const c = journey.chapter
     let p = journey.p
-    let act = journey.act
+    const act = journey.act
     if (reducedMotion) {
       // hold one composed frame per narration segment
       const [gs, ge] = CHAPTER_RANGE[c]
-      const [a, b] = seg.local
-      let t = a + (b - a) * 0.6
-      if (seg.trigger === 'shift') t = journey.t < TURN ? (a + TURN) / 2 : (TURN + b) / 2
-      act = actAt(c, t)
-      p = gs + (ge - gs) * t
+      // a beat may cross a cut: hold the part of it that belongs to this act
+      const [from, to] = ACTS[c][act]
+      const a = Math.max(seg.local[0], from)
+      const b = Math.min(seg.local[1], to)
+      p = gs + (ge - gs) * (a + (b - a) * 0.6)
     }
     sampleCamera(c, act, p, sample)
 

@@ -2,3 +2,11 @@ node_modules
 dist
 *.log
 .DS_Store
+
+# downloaded models waiting for conversion: never published
+incoming
+# CGTrader's licence forbids redistributing extractable files, and this repository is public
+assets/models/male-character.glb
+assets/models/liquid-heart.glb
+assets/models/falcon-9.glb
+assets/models/honey-locust-tree.glb

@@ -1,6 +1,6 @@
 /**
  * Exhibition 06. Earth alone in the dark; then one valley, twice. First a dry lakebed among dead
- * trees. After the turn, the same shore: water, grass, an instanced birch forest, and buildings
+ * trees. After the turn, the same shore: water, grass, an instanced forest of honey locusts, and buildings
  * that grow with it. Life spreads outward from where the visitor stood.
  */
 import { useFrame, useThree } from '@react-three/fiber'
@@ -174,7 +174,7 @@ function Grass({ life }: { life: Life }) {
   return <instancedMesh ref={ref} args={[geometry, material, count]} frustumCulled={false} />
 }
 
-// ── birch forest ──────────────────────────────────────────────────────────────
+// ── forest ────────────────────────────────────────────────────────────────────
 interface Part {
   geometry: BufferGeometry
   material: Material
@@ -212,7 +212,7 @@ function thinLeaves(source: BufferGeometry, keep: number, grow: number): BufferG
 
 function Forest({ life }: { life: Life }) {
   const { trees, fullTrees } = useQuality()
-  const { scene } = useAsset('birch')
+  const { scene } = useAsset('tree')
   const parts = useMemo(() => {
     scene.updateMatrixWorld(true)
     const inverse = scene.matrixWorld.clone().invert()
@@ -223,7 +223,13 @@ function Forest({ life }: { life: Life }) {
       if (!mesh.isMesh) return
       const material = mesh.material as Material
       const matrix = inverse.clone().multiply(mesh.matrixWorld)
+      // the locust brings its own lighter copy
+      if (/_far$/.test(mesh.name)) {
+        lod.push({ geometry: mesh.geometry, material, matrix })
+        return
+      }
       full.push({ geometry: mesh.geometry, material, matrix })
+      if (scene.getObjectByName('leaf_far')) return
       if (/leaf|leaves|canopy/i.test(material.name)) lod.push({ geometry: thinLeaves(mesh.geometry, 4, 1.95), material, matrix })
       else if (/bark/i.test(material.name)) lod.push({ geometry: mesh.geometry, material, matrix })
     })
@@ -452,16 +458,18 @@ const MILLS = [
 
 /** What the drought left standing. */
 function DeadTrees() {
-  const { scene } = useAsset('birch')
+  const { scene } = useAsset('tree')
   const parts = useMemo(() => {
     scene.updateMatrixWorld(true)
     const inverse = scene.matrixWorld.clone().invert()
-    const list: { geometry: BufferGeometry; matrix: Matrix4 }[] = []
+    const list: { geometry: BufferGeometry; matrix: Matrix4; far: boolean }[] = []
     scene.traverse((o) => {
       const mesh = o as Mesh
-      if (mesh.isMesh && /bark|trunk|branch/i.test((mesh.material as Material).name)) list.push({ geometry: mesh.geometry, matrix: inverse.clone().multiply(mesh.matrixWorld) })
+      if (mesh.isMesh && /bark|trunk|branch/i.test((mesh.material as Material).name)) list.push({ geometry: mesh.geometry, matrix: inverse.clone().multiply(mesh.matrixWorld), far: /_far$/.test(mesh.name) })
     })
-    return list
+    // only the nearest tree needs every twig, when there is a lighter copy
+    const lighter = list.some((p) => p.far)
+    return list.map((p) => ({ ...p, from: p.far ? 1 : 0, to: lighter && !p.far ? 1 : Infinity }))
   }, [scene])
   const material = useDisposable(() => new MeshStandardMaterial({ color: '#2b241d', roughness: 1 }), [])
   const plan = useMemo(() => {
@@ -482,7 +490,7 @@ function DeadTrees() {
     const d = new Object3D()
     const m = new Matrix4()
     parts.forEach((p, k) => {
-      plan.forEach((t, i) => {
+      plan.slice(p.from, p.to).forEach((t, i) => {
         d.position.set(t.x, landHeight(t.x, t.z) - 0.1, t.z)
         d.rotation.set(t.lean, t.yaw, t.lean * 0.6)
         d.scale.setScalar(t.s)
@@ -494,7 +502,7 @@ function DeadTrees() {
     })
   }, [parts, plan])
   return parts.map((p, k) => (
-    <instancedMesh key={k} ref={(x) => void (refs.current[k] = x)} args={[p.geometry, material, plan.length]} castShadow frustumCulled={false} dispose={null} />
+    <instancedMesh key={k} ref={(x) => void (refs.current[k] = x)} args={[p.geometry, material, plan.slice(p.from, p.to).length]} castShadow frustumCulled={false} dispose={null} />
   ))
 }
 
@@ -580,7 +588,7 @@ export function EnvironmentScene() {
               <DeadTrees />
             </Suspense>
           </ModelBoundary>
-          <Visitor position={[1.5, landHeight(1.5, 5), 5]} />
+          <Visitor look={3} position={[1.5, landHeight(1.5, 5), 5]} />
         </group>
         <group ref={alive}>
           <Grass life={life} />
@@ -605,8 +613,8 @@ export function EnvironmentScene() {
           <Pollen life={life} />
           <Birds life={life} />
           <Visitor position={[-3.2, landHeight(-3.2, 10.6), 10.6]} rotation-y={0.1} />
-          <Visitor position={[-2.5, landHeight(-2.5, 10.9), 10.9]} scale={0.6} />
-          <Visitor position={[-1.8, landHeight(-1.8, 10.7), 10.7]} rotation-y={-0.1} scale={0.95} />
+          <Visitor look={1} position={[-2.5, landHeight(-2.5, 10.9), 10.9]} scale={0.96} />
+          <Visitor look={2} position={[-1.8, landHeight(-1.8, 10.7), 10.7]} rotation-y={-0.1} scale={0.98} />
         </group>
       </group>
     </group>

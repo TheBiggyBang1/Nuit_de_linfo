@@ -67,6 +67,11 @@ const MED: Sky = s(NIGHT, {
   hemiSky: '#bfe9f2', hemiGround: '#2d4f58', hemi: 0.9, waterColor: '#12323a', ripple: 0.7, shafts: 0.6, dust: 1, exposure: 1.1,
 })
 const DEEP = s(ORBIT, { nebula: 1.15, sun: [-38, 20], keyFrom: [-115, 28], sunColor: '#ffe3c0', core: 0.2, disc: 0, discGain: 0, key: '#ffe2c0', keyGain: 3.6, rim: '#7f74d8', rimGain: 1.1, hemiSky: '#3b2d70', hemiGround: '#1a0a12', hemi: 0.25, shafts: 0.25 })
+/** A Florida coast after dark, with the last of the light on the sea. */
+const COAST = s(NIGHT, {
+  zenith: '#03050f', mid: '#0a1630', horizon: '#3d5478', gain: 0.75, sun: [-26, 2], sunColor: '#7d93c8', glow: 0.3, core: 0, fog: 0.0055, fall: 0.06, stars: 0.75, nebula: 0.05, clouds: 0.35, cloud: '#05080f', cloudLit: '#3a4a6a', mist: 0.5,
+  key: '#d6e0f6', keyGain: 2.3, keyFrom: [-115, 34], rim: '#8fb0ff', rimGain: 1.6, hemiSky: '#3a5080', hemiGround: '#0a0c12', hemi: 0.55, waterColor: '#02060d', ripple: 1.1, shafts: 0.3, dust: 0.3,
+})
 const MARS: Sky = s(NIGHT, {
   zenith: '#3a2419', mid: '#7a4627', horizon: '#c98653', gain: 0.5, sun: [-14, 9], sunColor: '#ffd9ae', glow: 0.95, core: 1.6, disc: 0.55, discGain: 10,
   fog: 0.009, fall: 0.05, fogMax: 1, stars: 0, nebula: 0, mist: 0.9, key: '#ffc792', keyGain: 3.6, rim: '#ffb27a', rimGain: 1.2, hemiSky: '#a86b45', hemiGround: '#3b1a0d', hemi: 0.75, water: 0, shafts: 0.5, dust: 1.2,
@@ -111,7 +116,7 @@ export const SKIES: Record<ChapterId, [Sky, Sky?][]> = {
     [s(MED, { gain: 0.4, fog: 0.024 }), MED],
     [MED, s(MED, { horizon: '#fff3df', mid: '#a9cdd0', gain: 0.7, sunColor: '#fff4e0', glow: 0.9 })],
   ],
-  space: [[DEEP], [MARS, s(MARS, { sun: [-10, 6] })], [BLUE_DUSK, s(BLUE_DUSK, { sun: [8, 1.8], gain: 0.28, stars: 1 })]],
+  space: [[COAST], [MARS, s(MARS, { sun: [-10, 6] })], [DEEP], [BLUE_DUSK, s(BLUE_DUSK, { sun: [8, 1.8], gain: 0.28, stars: 1 })]],
   energy: [
     [s(DAWN, { sun: [8, -1], gain: 0.34, discGain: 6 }), s(DAWN, { sun: [3, 8], gain: 0.62 })],
     [s(STAR_NIGHT, { gain: 0.5 }), s(STAR_NIGHT, { horizon: '#5a7ab8', gain: 1 })],

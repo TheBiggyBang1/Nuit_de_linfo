@@ -70,7 +70,7 @@ function exhibitionSegments(ch: Exhibition, c: number): NarrationSegment[] {
   return (Object.keys(BEAT_SPAN) as BeatKind[]).map((kind) => {
     const line = EXHIBIT_LINE[kind]
     const text = line === undefined ? '' : (lines[line] ?? '')
-    const local = BEAT_SPAN[kind]
+    const local = ch.beats?.[kind] ?? BEAT_SPAN[kind]
     const shot = ch.shots[kind]
     return {
       id: `${ch.id}-${kind}`,
@@ -82,7 +82,7 @@ function exhibitionSegments(ch: Exhibition, c: number): NarrationSegment[] {
       assets: ch.assets,
       camera: { position: shot.pos, target: shot.target, drift: shot.drift ?? shot.pos, fov: shot.fov ?? 45 },
       trigger: kind,
-      durationEstimate: text ? estimate(text, 9) : SILENT_BEAT_SECONDS[kind],
+      durationEstimate: text ? estimate(text, (9 * (local[1] - local[0])) / (BEAT_SPAN[kind][1] - BEAT_SPAN[kind][0])) : SILENT_BEAT_SECONDS[kind],
       local,
       range: [gs + (ge - gs) * local[0], gs + (ge - gs) * local[1]] as [number, number],
     }

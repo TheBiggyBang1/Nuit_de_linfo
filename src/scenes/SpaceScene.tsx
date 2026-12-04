@@ -1,15 +1,17 @@
 /**
- * Exhibition 03. Three places: Webb alone before a nebula, Perseverance on a plain at dusk, and,
- * across the turn of time, the lights of a first settlement under a blue Martian sunset.
+ * Exhibition 03. Four places, one for each thing the text speaks of: a booster landing by the sea,
+ * Perseverance on a plain at dusk, Webb alone before a nebula, and, across the turn of time, the lights of a first settlement under a blue Martian sunset.
  */
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   AnimationMixer,
+  CatmullRomCurve3,
   Color,
   DoubleSide,
   InstancedMesh,
   LoopPingPong,
+  MathUtils,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
@@ -17,13 +19,17 @@ import {
   ShaderMaterial,
   type AnimationAction,
   type Group,
+  Vector3,
   type Mesh,
 } from 'three'
 import { Flare } from '@/components/three/Flare'
 import { Model } from '@/components/three/Model'
+import { Webb } from '@/components/three/Webb'
 import { Visitor } from '@/components/three/Visitor'
+import { LandingZone } from '@/scenes/LandingZone'
+import { chapterIndex } from '@/config/chapters'
 import { HALL_POSITION } from '@/config/world'
-import { useDisposable, useExhibit, useQuality } from '@/hooks/three'
+import { useDisposable, useExhibit, usePortrait, useQuality } from '@/hooks/three'
 import { AIR, AIR_GLSL } from '@/lib/air'
 import { NOISE } from '@/lib/glsl'
 import { lerp, rng, smooth } from '@/lib/math'
@@ -276,6 +282,76 @@ function Habitat({ progress }: { progress: () => number }) {
   )
 }
 
+// ── the bubble ship ───────────────────────────────────────────────────────────
+/** From the far ridge, round the domes, to a hover beside the crew. */
+const approach = (end: Vector3) => new CatmullRomCurve3([
+  new Vector3(-58, 30, -120),
+  new Vector3(-20, 21, -70),
+  new Vector3(22, 13, -34),
+  new Vector3(17, 7.4, -15),
+  end,
+])
+const WIDE = approach(new Vector3(10.4, 4.5, -7))
+const TALL = approach(new Vector3(4.4, 8.6, -14))
+
+function Ship({ progress }: { progress: () => number }) {
+  const ship = useRef<Group>(null)
+  const course = usePortrait() ? TALL : WIDE
+  const ahead = useMemo(() => new Vector3(), [])
+  const here = useMemo(() => new Vector3(), [])
+  useFrame(() => {
+    const g = ship.current
+    if (!g) return
+    const k = progress()
+    g.visible = k > 0.001
+    if (!g.visible) return
+    course.getPoint(k, here)
+    course.getPoint(Math.min(1, k + 0.02), ahead)
+    // the nose (+z) follows the course, then turns to the visitor as the ship settles
+    const settle = smooth(0.82, 1, k)
+    const heading = k < 0.98 ? Math.atan2(ahead.x - here.x, ahead.z - here.z) : (g.userData.heading ?? 0)
+    const turn = heading - (g.userData.heading ?? heading)
+    g.userData.heading = heading
+    g.rotation.y = lerp(heading, -0.62, settle)
+    g.rotation.z = MathUtils.lerp(g.rotation.z, MathUtils.clamp(-turn * 30, -0.4, 0.4), 0.06)
+    g.rotation.x = lerp(0.14, 0, settle)
+    const bob = Math.sin(journey.time * 0.9) * 0.1 * settle
+    g.position.set(here.x, here.y + bob, here.z)
+  })
+  return (
+    <group ref={ship}>
+      <Model id="ship" fallback={null} onModel={prepareShip} />
+      {[-1, 1].map((side) => (
+        <Flare key={side} color="#9fd8ff" size={2.6} gain={() => 0.5 * progress()} position={[side * 2.1, -0.4, -1.2]} />
+      ))}
+    </group>
+  )
+}
+
+const prepareShip = (root: Group) =>
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh) return
+    const m = mesh.material as MeshStandardMaterial
+    if (m.transparent) {
+      // cockpit glass: clear, glossy, and never hiding what is behind it
+      m.roughness = 0.1
+      m.metalness = 0.1
+      m.depthWrite = false
+      m.envMapIntensity = 1.6
+      mesh.renderOrder = 3
+      mesh.castShadow = false
+    } else {
+      // polished metal only shows what it reflects, and this sky is dark
+      m.metalness = Math.min(m.metalness, 0.55)
+      m.roughness = Math.max(m.roughness, 0.28)
+      m.envMapIntensity = 1.9
+    }
+    m.needsUpdate = true
+  })
+
+const SPACE = chapterIndex('space')
+
 export function SpaceScene() {
   const orbit = useRef<Group>(null)
   const ground = useRef<Group>(null)
@@ -285,30 +361,8 @@ export function SpaceScene() {
   const rover = useRef<Group>(null)
   const anim = useRef<{ mixer: AnimationMixer; actions: AnimationAction[] }>(null)
   const habitat = useRef(0)
-
-  const prepareTelescope = (root: Group) =>
-    root.traverse((o) => {
-      const mesh = o as Mesh
-      if (!mesh.isMesh) return
-      const m = mesh.material as MeshStandardMaterial
-      // the mirrors are gold-coated beryllium; the file stores them as matte plastic
-      if (/TopReflector|gold/i.test(m.name)) {
-        m.color.setRGB(1, 0.6, 0.15)
-        m.metalness = 0.95
-        m.roughness = 0.2
-        m.envMapIntensity = 2.6
-        // starlight gathered by the mirror, so it stays gold from every angle
-        m.emissive.setRGB(0.26, 0.12, 0.02)
-      } else if (/FoilLayer[1-4]/.test(m.name)) {
-        m.color.setRGB(0.42, 0.38, 0.4)
-        m.metalness = 0.85
-        m.roughness = 0.34
-      } else if (/Foil|silver/i.test(m.name)) {
-        m.metalness = 0.6
-        m.roughness = 0.35
-      }
-      m.needsUpdate = true
-    })
+  const coast = useRef<Group>(null)
+  const landing = useRef(0)
 
   const prepareRover: NonNullable<Parameters<typeof Model>[0]['onModel']> = (root, clips) => {
     const mixer = new AnimationMixer(root)
@@ -323,20 +377,22 @@ export function SpaceScene() {
   }
 
   const group = useExhibit('space', ({ t, time, dt, act }) => {
-    if (orbit.current) orbit.current.visible = act === 0
-    if (ground.current) ground.current.visible = act > 0
+    if (coast.current) coast.current.visible = act === 0
+    if (ground.current) ground.current.visible = act === 1 || act === 3
     if (roverSide.current) roverSide.current.visible = act === 1
-    if (settlement.current) settlement.current.visible = act === 2
+    if (orbit.current) orbit.current.visible = act === 2
+    if (settlement.current) settlement.current.visible = act === 3
     if (jwstSpin.current) {
       // three-quarter view with the gold primary mirror towards the visitor
       jwstSpin.current.rotation.y = -0.5 + Math.sin(time * 0.1) * 0.12 + t * 0.9
       jwstSpin.current.rotation.x = 0.16 + Math.sin(time * 0.17) * 0.04
     }
-    if (rover.current) rover.current.position.x = lerp(-1.2, 0.5, smooth(0.35, 0.52, t))
+    if (rover.current) rover.current.position.x = lerp(-1.2, 0.5, smooth(0.2, 0.32, t))
     anim.current?.mixer.update(dt)
     habitat.current = smooth(0.54, 0.74, t)
-    mood.focusSize = act === 0 ? 12 : act === 1 ? 14 : 36
-    if (act === 2) {
+    landing.current = act === 3 ? smooth(0.52, 0.8, t) : 0
+    if (act > 0) mood.focusSize = act === 1 ? 14 : act === 2 ? 12 : 36
+    if (act === 3) {
       mood.focus.z -= 12
       mood.glowColor.set('#ffa95c')
       mood.glowGain = 0.35 * habitat.current
@@ -346,9 +402,12 @@ export function SpaceScene() {
 
   return (
     <group ref={group} position={HALL_POSITION.space}>
+      <group ref={coast}>
+        <LandingZone active={() => journey.chapter === SPACE && journey.act === 0} />
+      </group>
       <group ref={orbit}>
         <group ref={jwstSpin} scale={1.35}>
-          <Model id="jwst" onModel={prepareTelescope} />
+          <Webb />
         </group>
       </group>
       <group ref={ground}>
@@ -361,8 +420,10 @@ export function SpaceScene() {
         </group>
         <group ref={settlement}>
           <Habitat progress={() => habitat.current} />
-          <Visitor suit position={[-2.5, marsHeight(-2.5, 3.6), 3.6]} rotation-y={-0.15} />
-          <Visitor suit position={[-1.4, marsHeight(-1.4, 4.1), 4.1]} rotation-y={0.2} scale={0.94} />
+          {/* both look away from the camera, at what they came to build */}
+          <Model id="astronaut" clip="idle" position={[-2.5, marsHeight(-2.5, 3.6), 3.6]} rotation-y={Math.PI - 0.15} fallback={<Visitor suit position={[-2.5, marsHeight(-2.5, 3.6), 3.6]} rotation-y={-0.15} />} />
+          <Model id="astronaut" clip="idle" offset={3.7} position={[-1.1, marsHeight(-1.1, 4.1), 4.1]} rotation-y={Math.PI + 0.3} scale={0.96} fallback={<Visitor suit position={[-1.1, marsHeight(-1.1, 4.1), 4.1]} rotation-y={0.2} scale={0.94} />} />
+          <Ship progress={() => landing.current} />
           {/* home, seen from here: a bright blue star */}
           <Flare color="#9fc6ff" size={9} gain={() => 0.7} position={[-70, 92, -300]} />
         </group>

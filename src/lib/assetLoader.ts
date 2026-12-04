@@ -5,6 +5,7 @@
  * - every model is measured once, centred (or grounded) and scaled to its registry size
  */
 import {
+  AnimationMixer,
   Box3,
   Group,
   Quaternion,
@@ -14,11 +15,12 @@ import {
   type Mesh,
   type MeshPhysicalMaterial,
   type Object3D,
+  type SkinnedMesh,
   type Texture,
 } from 'three'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { ASSETS, assetUrl, type AssetId } from '@/config/assets'
+import { ASSETS, assetSources, assetUrl, type AssetEntry, type AssetId } from '@/config/assets'
 import { getState } from '@/state/store'
 
 // three ships the Draco decoder; Vite bundles it, so nothing comes from a CDN
@@ -65,8 +67,55 @@ function longestAxis(root: Object3D): Vector3 {
   return axis.y < 0 ? axis.negate() : axis
 }
 
+/** Where a trunk meets the ground: the middle of the lowest vertices, in world space. */
+function footOf(root: Object3D, box: Box3): Vector3 {
+  const limit = box.min.y + (box.max.y - box.min.y) * 0.03
+  const sum = new Vector3()
+  const p = new Vector3()
+  let n = 0
+  root.traverse((o) => {
+    const mesh = o as Mesh
+    if (!mesh.isMesh) return
+    const position = mesh.geometry.attributes.position
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld)
+      if (p.y > limit) continue
+      sum.add(p)
+      n++
+    }
+  })
+  return sum.divideScalar(Math.max(1, n))
+}
+
+/**
+ * Scales a model so its longest side is `targetMaxDimension`, then centres it ("center"), or
+ * rests it on y = 0, centred in x and z on its bounds ("ground") or on its foot ("trunk").
+ * The outer group returned is free for callers to transform.
+ */
+export function normalizeModel(model: Object3D, targetMaxDimension: number, anchorMode: AssetEntry['anchor']): Group {
+  const inner = new Group()
+  inner.add(model)
+  inner.updateMatrixWorld(true)
+  const size = new Box3().setFromObject(inner).getSize(new Vector3())
+  inner.scale.setScalar(targetMaxDimension / Math.max(size.x, size.y, size.z, 1e-6))
+  inner.updateMatrixWorld(true)
+  const box = new Box3().setFromObject(inner)
+  const pivot = anchorMode === 'trunk' ? footOf(inner, box) : box.getCenter(new Vector3())
+  if (anchorMode !== 'center') pivot.y = box.min.y
+  inner.position.copy(pivot).negate()
+  const outer = new Group()
+  outer.add(inner)
+  return outer
+}
+
 function normalise(id: AssetId, gltf: GLTF): LoadedAsset {
-  const { size, anchor, rotation, upright } = ASSETS[id]
+  const { size, anchor, rotation, upright, pose } = ASSETS[id]
+  const rest = pose && gltf.animations.find((c) => c.name === pose)
+  if (rest) {
+    const mixer = new AnimationMixer(gltf.scene)
+    mixer.clipAction(rest).play()
+    mixer.setTime(0)
+  }
   const pivot = new Group()
   if (rotation) pivot.rotation.set(...rotation)
   pivot.add(gltf.scene)
@@ -74,20 +123,17 @@ function normalise(id: AssetId, gltf: GLTF): LoadedAsset {
     pivot.updateMatrixWorld(true)
     pivot.quaternion.premultiply(new Quaternion().setFromUnitVectors(longestAxis(pivot), new Vector3(0, 1, 0)))
   }
-  const root = new Group()
-  root.add(pivot)
-  root.updateMatrixWorld(true)
-  const box = new Box3().setFromObject(root)
-  const dims = box.getSize(new Vector3())
-  const center = box.getCenter(new Vector3())
-  pivot.position.set(-center.x, anchor === 'ground' ? -box.min.y : -center.y, -center.z)
-  root.scale.setScalar(size / Math.max(dims.x, dims.y, dims.z))
-
-  root.traverse((o) => {
+  const scene = normalizeModel(pivot, size, anchor)
+  scene.name = id
+  scene.traverse((o) => {
     const mesh = o as Mesh
     if (!mesh.isMesh) return
     mesh.castShadow = true
     mesh.receiveShadow = true
+    // a rig moves its vertices out of the bounds measured here
+    if ((mesh as SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false
+    // lighter copies for instancing at a distance
+    if (/_far$/.test(mesh.name)) mesh.visible = false
     for (const m of [mesh.material].flat() as MeshPhysicalMaterial[]) {
       // transmission triggers an extra full-scene pass; plain blending reads the same here
       if (m.transmission > 0) {
@@ -97,18 +143,17 @@ function normalise(id: AssetId, gltf: GLTF): LoadedAsset {
       }
     }
   })
-  // an outer wrapper leaves callers a clean transform
-  const scene = new Group()
-  scene.name = id
-  scene.add(root)
   return { id, scene, clips: gltf.animations }
 }
 
 export function loadAsset(id: AssetId): Promise<LoadedAsset> {
   let job = cache.get(id)
   if (!job) {
-    const { optimized, src } = ASSETS[id]
-    job = (optimized ? load(assetUrl(optimized), id).catch(() => load(assetUrl(src), id)) : load(assetUrl(src), id))
+    const [first, ...others] = assetSources(ASSETS[id])
+    const missing = Promise.reject<GLTF>(new Error('not part of this build'))
+    missing.catch(() => {})
+    job = others
+      .reduce((p, path) => p.catch(() => load(assetUrl(path), id)), first ? load(assetUrl(first), id) : missing)
       .then((gltf) => {
         const asset = normalise(id, gltf)
         received.set(id, ASSETS[id].bytes)
@@ -116,9 +161,11 @@ export function loadAsset(id: AssetId): Promise<LoadedAsset> {
         return asset
       })
       .catch((err: unknown) => {
-        console.warn(`[CHRONOS] could not load "${ASSETS[id].label}"`, err)
-        const { assetErrors, set } = getState()
-        if (!assetErrors.includes(id)) set({ assetErrors: [...assetErrors, id] })
+        if (first) {
+          console.warn(`[CHRONOS] could not load "${ASSETS[id].label}"`, err)
+          const { assetErrors, set } = getState()
+          if (!assetErrors.includes(id)) set({ assetErrors: [...assetErrors, id] })
+        }
         received.set(id, ASSETS[id].bytes)
         throw err
       })

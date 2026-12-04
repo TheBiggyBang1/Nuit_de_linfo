@@ -1,19 +1,18 @@
 /**
  * Exhibition 05. A figure of light twenty-four metres tall stands in black water; impulses leave
- * its brain and reach a cursor. After the turn, two hands meet over the water: one of light, one
- * of metal. The spark between them is touch, travelling back.
+ * its brain and reach a cursor. After the turn, two arms reach over the water: one of porcelain
+ * lit by impulses, one of black metal. The spark between them is touch, travelling back.
  */
 import { useFrame, useThree } from '@react-three/fiber'
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
-import { useMemo, useRef } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
 import {
   AdditiveBlending,
+  AnimationMixer,
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
-  Matrix4,
   Color,
-  Euler,
   Mesh as ThreeMesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -21,17 +20,20 @@ import {
   TubeGeometry,
   Vector3,
   type Group,
+  type AnimationClip,
   type Mesh,
 } from 'three'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { ASSETS } from '@/config/assets'
 import { HALL_POSITION } from '@/config/world'
-import { useDisposable, useExhibit, useQuality } from '@/hooks/three'
+import { useAsset, useDisposable, useExhibit, useQuality } from '@/hooks/three'
 import { NOISE, SPRITE_FRAGMENT } from '@/lib/glsl'
 import { Flare } from '@/components/three/Flare'
+import { Model, ModelBoundary } from '@/components/three/Model'
 import { Visitor } from '@/components/three/Visitor'
 import { ripples } from '@/components/three/Water'
 import { AIR, AIR_GLSL } from '@/lib/air'
-import { humanGeometry, NERVES } from '@/lib/human'
+import { surfaceOf, useFigure } from '@/lib/figure'
+import { NERVES } from '@/lib/human'
 import { lerp, rng, smooth } from '@/lib/math'
 import { mood } from '@/lib/theme'
 import { journey } from '@/state/journey'
@@ -41,7 +43,7 @@ const MEET_Y = 8.6
 
 // ── hologram ──────────────────────────────────────────────────────────────────
 export function Hologram({ alpha, scan }: { alpha: () => number; scan?: () => number }) {
-  const geometry = useMemo(() => humanGeometry(), [])
+  const geometry = useFigure()
   const uniforms = useMemo(
     () => ({ uTime: { value: 0 }, uAlpha: { value: 0 }, uScan: { value: -1 }, uA: { value: new Color('#3af0ff') }, uB: { value: new Color('#ff5fd2') } }),
     [],
@@ -74,7 +76,7 @@ export function Hologram({ alpha, scan }: { alpha: () => number; scan?: () => nu
     uniforms.uAlpha.value = alpha()
     uniforms.uScan.value = scan?.() ?? -1
   })
-  return <mesh geometry={geometry} material={material} dispose={null} renderOrder={2} />
+  return geometry && <mesh geometry={geometry} material={material} dispose={null} renderOrder={2} />
 }
 
 // ── nervous system ────────────────────────────────────────────────────────────
@@ -130,7 +132,7 @@ function Brain({ fire }: { fire: () => number }) {
       const rad = Math.sqrt(1 - y * y)
       const k = 0.8 + r() * 0.2 + 0.06 * Math.sin(a * 3 + y * 9)
       const x = Math.cos(a) * rad
-      pos.set([x * 0.062 * k + Math.sign(x) * 0.004, 1.675 + y * 0.062 * k, Math.sin(a) * rad * 0.078 * k], i * 3)
+      pos.set([x * 0.056 * k + Math.sign(x) * 0.004, 1.705 + y * 0.056 * k, -0.055 + Math.sin(a) * rad * 0.072 * k], i * 3)
       seed[i] = r()
     }
     const g = new BufferGeometry()
@@ -167,141 +169,116 @@ function Brain({ fire }: { fire: () => number }) {
   return <points geometry={geometry} material={material} renderOrder={4} />
 }
 
-// ── robotic forearm and hand ──────────────────────────────────────────────────
-/** The index reaches; the others follow. */
-const CURL = [0.35, 0.95, 1.2, 1.35]
-const FINGERS = [
-  { x: -0.21, y: 0.62, len: [0.3, 0.2, 0.16], spread: 0.1 },
-  { x: -0.07, y: 0.66, len: [0.34, 0.23, 0.17], spread: 0.03 },
-  { x: 0.07, y: 0.65, len: [0.32, 0.21, 0.16], spread: -0.04 },
-  { x: 0.2, y: 0.58, len: [0.25, 0.17, 0.14], spread: -0.12 },
-] as const
+// ── the two arms ──────────────────────────────────────────────────────────────
+/** Both arms are drawn this large; the clouds and their noise were tuned for this unit. */
+const UNIT = 3.7
 
-function Finger({ len, joints, mats, r = 0.058 }: { len: readonly number[]; joints: (i: number, g: Group | null) => void; mats: { shell: MeshStandardMaterial; joint: MeshStandardMaterial; glow: MeshBasicMaterial }; r?: number }) {
-  const build = (i: number): React.ReactNode =>
-    i >= len.length ? null : (
-      <group ref={(g) => joints(i, g)} position-y={i === 0 ? 0 : len[i - 1]}>
-        <mesh material={mats.joint} rotation-z={Math.PI / 2} castShadow>
-          <cylinderGeometry args={[r * 0.95, r * 0.95, r * 2.1, 18]} />
-        </mesh>
-        <mesh material={mats.glow} rotation-z={Math.PI / 2}>
-          <cylinderGeometry args={[r * 0.42, r * 0.42, r * 2.2, 14]} />
-        </mesh>
-        <mesh material={mats.shell} position-y={len[i] / 2} castShadow>
-          <capsuleGeometry args={[r * (0.92 - i * 0.12), Math.max(0.02, len[i] - r * 1.6), 6, 16]} />
-        </mesh>
-        {build(i + 1)}
-      </group>
-    )
-  return <>{build(0)}</>
+/** An arm of porcelain and steel reaching along +x. The origin is the shoulder it turns around. */
+function ReachingArm({ alpha, touch }: { alpha: () => number; touch: () => number }) {
+  return (
+    <Suspense fallback={null}>
+      <ModelBoundary fallback={null}>
+        <ReachingArmLoaded alpha={alpha} touch={touch} />
+      </ModelBoundary>
+    </Suspense>
+  )
 }
 
-function RoboticArm({ progress, grip, uniforms }: { progress: () => number; grip: () => number; uniforms: Signal }) {
-  const root = useRef<Group>(null)
-  const hand = useRef<Group>(null)
-  const joints = useRef<Record<string, Group | null>>({})
-  const shell = useDisposable(() => new MeshStandardMaterial({ color: '#6d7486', metalness: 0.85, roughness: 0.3, envMapIntensity: 0.8 }), [])
-  const joint = useDisposable(() => new MeshStandardMaterial({ color: '#14161d', metalness: 0.95, roughness: 0.3, envMapIntensity: 0.7 }), [])
-  const glow = useDisposable(() => new MeshBasicMaterial({ color: new Color(0.4, 2.2, 2.6), toneMapped: false }), [])
-  const palm = useDisposable(() => new RoundedBoxGeometry(0.56, 0.66, 0.2, 5, 0.085), [])
-  const nerve = useNerveMaterial(uniforms)
-  const tendons = useMemo(
-    () =>
-      FINGERS.map((f) => new TubeGeometry(new CatmullRomCurve3([new Vector3(0, 0, 0), new Vector3(f.x * 0.2, 0.5, 0.13), new Vector3(f.x * 0.5, 1.1, 0.1), new Vector3(f.x, 1.5 + f.y * 0.5, 0.11)]), 40, 0.013, 6)),
-    [],
+function ReachingArmLoaded({ alpha, touch }: { alpha: () => number; touch: () => number }) {
+  const { particles } = useQuality()
+  const asset = useAsset('violetArm')
+  const half = ASSETS.violetArm.size / 2
+  // impulses travel over the arm's own surface
+  const cloud = useDisposable(() => {
+    const surface = surfaceOf(asset)
+    const sampler = new MeshSurfaceSampler(new ThreeMesh(surface)).build()
+    const points = cloudOf(Math.round(60000 * particles), 5, (_, _r, p, q) => {
+      sampler.sample(p, q)
+      p.addScaledVector(q, 0.02).divideScalar(UNIT)
+    })
+    surface.dispose()
+    return points
+  }, [asset, particles])
+  return (
+    <group position-x={half}>
+      <Model
+        id="violetArm"
+        clip="ClawKinda"
+        onModel={(root) =>
+          eachMaterial(root, (m) => {
+            // dark iron under a dark sky: it needs something to reflect
+            m.envMapIntensity = 1.5
+            m.roughness = Math.max(m.roughness, 0.24)
+          })
+        }
+      />
+      <group scale={UNIT}>
+        <LightFigure geometry={cloud} axis={`((position.x + ${(half / UNIT).toFixed(2)}) / ${((half * 2) / UNIT).toFixed(2)})`} size={46} alpha={alpha} pulse={() => 1} back={touch} />
+      </group>
+    </group>
   )
+}
 
+function RoboticArm({ progress, grip, signal }: { progress: () => number; grip: () => number; signal: Signal }) {
+  const root = useRef<Group>(null)
+  const rig = useRef<{ mixer: AnimationMixer; lights: MeshStandardMaterial[] }>(null)
+  const sleeve = useDisposable(() => new MeshStandardMaterial({ color: '#0d0e12', metalness: 0.5, roughness: 0.42, envMapIntensity: 1.4 }), [])
+  const prepare = (model: Group, clips: AnimationClip[]) => {
+    const mixer = new AnimationMixer(model)
+    const clip = clips.find((c) => c.name === 'Movement')
+    if (clip) mixer.clipAction(clip).play()
+    const lights: MeshStandardMaterial[] = []
+    eachMaterial(model, (m) => {
+      // brushed, not mirror-like: a dark hall would turn a perfect mirror black
+      m.metalness = 0.62
+      m.roughness = Math.max(0.55, m.roughness * 0.7)
+      m.envMapIntensity = 2.2
+      if (m.emissiveMap) lights.push(m)
+    })
+    rig.current = { mixer, lights }
+  }
   useFrame(({ clock }) => {
     const g = root.current
     if (!g) return
     const k = progress()
     g.visible = k > 0.005
-    // arrives from the dark, and stops a breath away
-    g.position.set(lerp(26, 9.3, k), MEET_Y + 0.25 + Math.sin(clock.elapsedTime * 0.5) * 0.1, 0)
+    if (!g.visible) return
     const t = clock.elapsedTime
-    const curl = grip()
-    FINGERS.forEach((_, f) => {
-      for (let i = 0; i < 3; i++) {
-        const j = joints.current[`${f}-${i}`]
-        if (j) j.rotation.x = 0.06 + curl * CURL[f] * (i === 0 ? 0.7 : 1) + Math.sin(t * 0.9 + f * 0.7) * 0.04
-      }
-    })
-    for (let i = 0; i < 3; i++) {
-      const j = joints.current[`t-${i}`]
-      if (j) j.rotation.x = 0.08 + curl * 0.55
-    }
-    if (hand.current) {
-      hand.current.rotation.y = Math.sin(t * 0.5) * 0.14
-      hand.current.rotation.z = Math.sin(t * 0.37) * 0.06
-    }
+    // arrives from the dark, and stops a breath away
+    g.position.set(lerp(18, 0.1, k) + ASSETS.robotArm.size / 2, MEET_Y + 0.25 + Math.sin(t * 0.5) * 0.1, 0)
+    g.rotation.x = 0.55 + Math.sin(t * 0.37) * 0.05
+    // between these two moments of the clip a fist opens into a reaching hand
+    rig.current?.mixer.setTime(lerp(FIST, OPEN, 1 - grip()))
+    const glow = 0.6 + 1.6 * signal.uOut.value * (0.5 + 0.5 * Math.sin(t * 3.4)) + 2.4 * signal.uBack.value * Math.pow(0.5 + 0.5 * Math.sin(t * 2.2), 4)
+    rig.current?.lights.forEach((m) => (m.emissiveIntensity = glow))
   })
-
-  const mats = { shell, joint, glow }
   return (
-    <group ref={root} rotation={[0.55, 0.12, Math.PI / 2]} scale={3.7}>
-      <mesh material={shell} position-y={-3.7} castShadow>
-        <cylinderGeometry args={[0.25, 0.55, 7, 40]} />
+    <group ref={root} rotation={[0.55, 0.12, Math.PI / 2]}>
+      <Model id="robotArm" onModel={prepare} fallback={null} />
+      {/* the model ends below the shoulder: the rest of the arm runs out of the frame */}
+      <mesh material={sleeve} position-y={-ASSETS.robotArm.size / 2 - 7.2}>
+        <cylinderGeometry args={[2.05, 2.7, 17, 40]} />
       </mesh>
-      {[-0.5, -1.5, -2.5].map((y) => (
-        <mesh key={y} material={joint} position-y={y}>
-          <cylinderGeometry args={[0.285 - (y + 0.5) * 0.045, 0.295 - (y + 0.5) * 0.045, 0.1, 40]} />
-        </mesh>
-      ))}
-      <mesh material={glow} position-y={-1} rotation-x={Math.PI / 2}>
-        <torusGeometry args={[0.31, 0.01, 8, 48]} />
-      </mesh>
-      <group>
-        <mesh material={joint} castShadow>
-          <cylinderGeometry args={[0.27, 0.24, 0.32, 32]} />
-        </mesh>
-        <mesh material={glow} position-y={0.13} rotation-x={Math.PI / 2}>
-          <torusGeometry args={[0.27, 0.016, 8, 48]} />
-        </mesh>
-      </group>
-      <group>
-        <mesh material={shell} position-y={0.62} castShadow>
-          <cylinderGeometry args={[0.15, 0.23, 0.95, 32]} />
-        </mesh>
-        {[0, 2.09, 4.18].map((a) => (
-          <group key={a} rotation-y={a}>
-            <mesh material={joint} position={[0.23, 0.6, 0]} rotation-z={0.07} castShadow>
-              <cylinderGeometry args={[0.035, 0.035, 0.9, 14]} />
-            </mesh>
-            <mesh material={glow} position={[0.205, 0.62, 0.0]} scale={[0.25, 1, 1]}>
-              <boxGeometry args={[0.03, 0.4, 0.03]} />
-            </mesh>
-          </group>
-        ))}
-      </group>
-      <group position-y={1.16}>
-        <mesh material={joint} castShadow>
-          <sphereGeometry args={[0.16, 28, 20]} />
-        </mesh>
-        <mesh material={glow} rotation-x={Math.PI / 2} position-y={0.02}>
-          <torusGeometry args={[0.165, 0.012, 8, 40]} />
-        </mesh>
-      </group>
-      <group ref={hand} position-y={1.24}>
-        <mesh geometry={palm} material={shell} position-y={0.36} castShadow />
-        <mesh material={glow} position={[0, 0.38, 0.105]}>
-          <ringGeometry args={[0.1, 0.12, 40]} />
-        </mesh>
-        {FINGERS.map((f, i) => (
-          <group key={i} position={[f.x, f.y + 0.06, 0]} rotation-z={f.spread}>
-            <Finger len={f.len} mats={mats} joints={(k, g) => void (joints.current[`${i}-${k}`] = g)} />
-          </group>
-        ))}
-        <group position={[-0.27, 0.16, 0.04]} rotation={[0.2, -0.5, 0.85]}>
-          <Finger len={[0.26, 0.2, 0.15]} mats={mats} r={0.066} joints={(k, g) => void (joints.current[`t-${k}`] = g)} />
-        </group>
-      </group>
-      <group>
-        {tendons.map((g, i) => (
-          <mesh key={i} geometry={g} material={nerve} renderOrder={4} />
-        ))}
-      </group>
     </group>
   )
+}
+const FIST = 4.2
+const OPEN = 7.8
+
+/** The colossus is him, in light: a man at the water's edge, looking up. */
+function Onlooker({ position }: { position: [number, number, number] }) {
+  return <Visitor stance="look" position={position} rotation-y={0.1} />
+}
+
+function eachMaterial(root: Group, edit: (m: MeshStandardMaterial) => void) {
+  const seen = new Set<MeshStandardMaterial>()
+  root.traverse((o) => {
+    const m = (o as Mesh).material as MeshStandardMaterial | undefined
+    if (!m || seen.has(m)) return
+    seen.add(m)
+    edit(m)
+    m.needsUpdate = true
+  })
 }
 
 /** The first proof: thought moving a cursor. */
@@ -409,39 +386,6 @@ function cloudOf(n: number, seed: number, sample: (i: number, r: () => number, p
   return g
 }
 
-/** An open hand reaching along +y, as a cloud on the surface of capsules. */
-function handCloud(n: number) {
-  const bones: { m: Matrix4; len: number; r0: number; r1: number; flat: number; w: number }[] = []
-  const bone = (m: Matrix4, len: number, r0: number, r1: number, flat = 1) => bones.push({ m, len, r0, r1, flat, w: len * (r0 + r1) * (0.5 + flat / 2) })
-  const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new Matrix4().makeRotationFromEuler(new Euler(rx, ry, rz)).setPosition(x, y, z)
-  bone(at(0, -3.4, 0), 3.4, 0.36, 0.2, 1.15)
-  bone(at(0, -8.4, 0), 5, 0.5, 0.36, 1.15)
-  bone(at(0, -0.1, 0), 0.75, 0.19, 0.3, 1.75)
-  const chain = (root: Matrix4, len: readonly number[], r: number, curl: number) => {
-    let m = root
-    len.forEach((l, i) => {
-      m = m.clone().multiply(at(0, i === 0 ? 0 : len[i - 1], 0, 0.05 + curl * (i === 0 ? 0.7 : 1)))
-      bone(m, l, r * (1 - i * 0.1), r * (0.92 - i * 0.12))
-    })
-  }
-  FINGERS.forEach((f, i) => chain(at(f.x, f.y + 0.02, 0, 0, 0, f.spread), f.len, 0.072, 0.34 * CURL[i]))
-  chain(at(-0.26, 0.14, 0.04, 0.2, -0.5, 0.85), [0.28, 0.22, 0.16], 0.08, 0.25)
-  const total = bones.reduce((a, b) => a + b.w, 0)
-  return cloudOf(n, 5, (_, r, p, q) => {
-    let u = r() * total
-    const b = bones.find((x) => (u -= x.w) <= 0) ?? bones[0]
-    const h = r() * 1.06 - 0.03
-    const a = r() * 6.2832
-    // ends close into caps
-    const cap = h < 0 ? Math.sqrt(Math.max(0, 1 - (h / 0.03) ** 2)) : h > 1 ? Math.sqrt(Math.max(0, 1 - ((h - 1) / 0.03) ** 2)) : 1
-    const rad = lerp(b.r0, b.r1, h) * cap
-    q.set(Math.cos(a) / b.flat, h > 0.97 ? 0.8 : 0, Math.sin(a)).normalize()
-    p.set(Math.cos(a) * rad * b.flat, h * b.len + (h > 0.97 ? (1 - cap) * 0.02 : 0), Math.sin(a) * rad)
-    p.applyMatrix4(b.m)
-    q.transformDirection(b.m)
-  })
-}
-
 export function BodyScene() {
   const { particles } = useQuality()
   const past = useRef<Group>(null)
@@ -451,11 +395,12 @@ export function BodyScene() {
   const limbSignal = useMemo<Signal>(() => ({ uTime: { value: 0 }, uOut: { value: 0 }, uBack: { value: 0 } }), [])
   const s = useRef({ alpha: 0, fire: 0, pulse: 0, screen: 0, hand: 0, arm: 0, grip: 0, touch: 0 })
 
+  const figure = useFigure()
   const colossus = useDisposable(() => {
-    const sampler = new MeshSurfaceSampler(new ThreeMesh(humanGeometry(0.0155, true, false))).build()
+    if (!figure) return new BufferGeometry()
+    const sampler = new MeshSurfaceSampler(new ThreeMesh(figure)).build()
     return cloudOf(Math.round(85000 * particles), 9, (_, _r, p, q) => sampler.sample(p, q))
-  }, [particles])
-  const hand = useDisposable(() => handCloud(Math.round(130000 * particles)), [particles])
+  }, [figure, particles])
 
   const group = useExhibit('body', ({ t, time, act }) => {
     const v = s.current
@@ -468,12 +413,15 @@ export function BodyScene() {
     v.hand = smooth(0.51, 0.66, t)
     v.arm = smooth(0.54, 0.74, t)
     v.touch = smooth(0.74, 0.84, t)
-    v.grip = lerp(0.75, 0.16, smooth(0.6, 0.76, t))
+    v.grip = 1 - smooth(0.58, 0.78, t)
     for (const u of [signal, limbSignal]) u.uTime.value = time
     signal.uOut.value = v.pulse
     limbSignal.uOut.value = smooth(0.6, 0.7, t)
     limbSignal.uBack.value = v.touch
-    if (human.current) human.current.position.set(lerp(-16, -7.1, v.hand), MEET_Y - 0.1 + Math.sin(time * 0.45 + 1) * 0.1, 0)
+    if (human.current) {
+      human.current.position.set(lerp(-12, -0.7, v.hand) - ASSETS.violetArm.size, MEET_Y - 0.1, 0)
+      human.current.rotation.z = Math.sin(time * 0.45 + 1) * 0.004
+    }
     ripples.at.set(0, 0)
     ripples.strength = act === 0 ? 0.35 * v.alpha : 0.1 + 0.4 * v.touch
     mood.focusSize = 26
@@ -491,16 +439,16 @@ export function BodyScene() {
           <Brain fire={() => s.current.fire} />
         </group>
         <CursorScreen alpha={() => s.current.screen} />
-        <Visitor position={[2.6, 0, 20]} rotation-y={0.1} />
+        <Onlooker position={[2.6, 0, 20]} />
       </group>
       <group ref={future}>
-        <group ref={human} rotation={[0.35, 0, -Math.PI / 2]} scale={3.7}>
-          <LightFigure geometry={hand} axis="((position.y + 8.4) / 10.)" size={60} alpha={() => s.current.hand} pulse={() => 1} back={() => s.current.touch} />
+        <group ref={human}>
+          <ReachingArm alpha={() => s.current.hand} touch={() => s.current.touch} />
         </group>
-        <RoboticArm progress={() => s.current.arm} grip={() => s.current.grip} uniforms={limbSignal} />
+        <RoboticArm progress={() => s.current.arm} grip={() => s.current.grip} signal={limbSignal} />
         <Flare color="#ffc9ec" size={11} gain={() => s.current.touch * (0.8 + 0.2 * Math.sin(journey.time * 2.2))} position={[-0.5, MEET_Y - 0.1, 0.3]} />
-        <Visitor position={[-0.42, 0, 8]} rotation-y={-0.08} />
-        <Visitor position={[0.3, 0, 8.1]} rotation-y={0.1} scale={0.93} />
+        <Visitor look={2} position={[-0.42, 0, 8]} rotation-y={-0.08} />
+        <Visitor look={1} position={[0.3, 0, 8.1]} rotation-y={0.1} scale={0.96} />
       </group>
     </group>
   )

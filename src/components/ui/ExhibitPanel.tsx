@@ -114,8 +114,8 @@ function Milestones({ era, items }: { era: Era; items: Milestone[] }) {
     if (!rows) return
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i] as HTMLElement
-      const past = i + 1 < items.length && journey.t >= milestoneAt(era, i + 1, items.length)
-      row.dataset.on = String(journey.t >= milestoneAt(era, i, items.length) && !past)
+      const past = i + 1 < items.length && journey.t >= milestoneAt(era, i + 1, items)
+      row.dataset.on = String(journey.t >= milestoneAt(era, i, items) && !past)
       row.dataset.gone = String(past)
     }
   })

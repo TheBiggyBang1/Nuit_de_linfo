@@ -40,7 +40,7 @@ export function Timeline() {
   const exhibition = ch.kind === 'exhibition'
   const milestones = exhibition
     ? (['past', 'future'] as const).flatMap((era) =>
-        ch[era].milestones.map((m, i, list) => ({ ...m, era, at: milestoneAt(era, i, list.length) })),
+        ch[era].milestones.map((m, i, list) => ({ ...m, era, at: milestoneAt(era, i, list) })),
       )
     : []
 

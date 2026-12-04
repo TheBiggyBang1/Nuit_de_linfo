@@ -414,7 +414,7 @@ export function EnergyScene() {
           </group>
         ))}
         <SolarField progress={() => v.current.solar} />
-        <Visitor position={[1.2, 0, 12]} />
+        <Visitor look={3} position={[1.2, 0, 12]} />
       </group>
       <group ref={future}>
         <Reactor progress={() => v.current.reactor} ignition={() => v.current.ignition} />
@@ -422,7 +422,7 @@ export function EnergyScene() {
         <City progress={() => v.current.city} />
         <Conduits progress={() => v.current.conduit} />
         <Visitor position={[-1.1, 0, 30]} />
-        <Visitor position={[-0.3, 0, 30.4]} scale={0.62} />
+        <Visitor look={4} position={[-0.3, 0, 30.4]} scale={0.97} rotation-y={0.12} />
       </group>
     </group>
   )

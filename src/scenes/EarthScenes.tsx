@@ -236,7 +236,7 @@ const EMBLEMS: Record<string, ReactNode> = {
   ),
   environment: (
     <Spinner speed={0.2}>
-      <Model id="birch" scale={0.72} position-y={-1.8} />
+      <Model id="tree" scale={0.72} position-y={-1.8} />
     </Spinner>
   ),
 }
@@ -297,7 +297,7 @@ export function FinaleScene() {
         ))}
       </group>
       {CROWD.map((x, i) => (
-        <Visitor key={x} position={[x, 0, Math.sin(i * 5.1) * 1.2]} rotation-y={Math.sin(i * 3.3) * 0.25} scale={i === 4 ? 0.68 : 0.95 + (i % 3) * 0.05} />
+        <Visitor key={x} position={[x, 0, Math.sin(i * 5.1) * 1.2]} rotation-y={Math.sin(i * 3.3) * 0.25} look={i} scale={0.95 + (i % 3) * 0.035} />
       ))}
     </group>
   )

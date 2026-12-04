@@ -23,12 +23,13 @@ import {
   type Mesh,
   type MeshBasicMaterial,
 } from 'three'
+import { Heart } from '@/components/three/Heart'
 import { Model } from '@/components/three/Model'
 import { Visitor } from '@/components/three/Visitor'
 import { ripples } from '@/components/three/Water'
 import { TURN } from '@/config/acts'
 import { HALL_POSITION, THEMES } from '@/config/world'
-import { useDisposable, useExhibit, useQuality } from '@/hooks/three'
+import { useDisposable, useExhibit, usePortrait, useQuality } from '@/hooks/three'
 import { NOISE, SPRITE_FRAGMENT } from '@/lib/glsl'
 import { lerp, rng, smooth } from '@/lib/math'
 import { mood } from '@/lib/theme'
@@ -40,6 +41,7 @@ const SCALE = 3
 
 export function MedicineScene() {
   const { particles } = useQuality()
+  const portrait = usePortrait()
   const dpr = useThree((s) => s.viewport.dpr)
   const syringe = useRef<Group>(null)
   const syringeFloat = useRef<Group>(null)
@@ -50,6 +52,7 @@ export function MedicineScene() {
   const family = useRef<Group>(null)
   const visitor = useRef<Group>(null)
   const bead = useRef<Mesh>(null)
+  const heart = useRef(0)
 
   // shared by the injected DNA shader
   const dnaUniforms = useMemo(
@@ -67,6 +70,33 @@ export function MedicineScene() {
   )
 
   /** Adds a dissolve reveal and highlighted base-pair bands to the original DNA material. */
+  const prepareSyringe = (root: Group) =>
+    root.traverse((o) => {
+      const mesh = o as Mesh
+      if (!mesh.isMesh) return
+      const m = mesh.material as MeshStandardMaterial
+      m.envMapIntensity = 1.4
+      if (/glass/i.test(m.name)) {
+        // the barrel is drawn after the dose it holds
+        m.transparent = true
+        m.depthWrite = false
+        m.metalness = 0.1
+        m.roughness = 0.08
+        m.roughnessMap = m.metalnessMap = null
+        mesh.renderOrder = 2
+        mesh.castShadow = false
+      } else if (/liquid/i.test(m.name)) {
+        m.transparent = false
+        m.roughness = 0.2
+        // the dose keeps its colour through the haze of the nave
+        m.emissive.set('#ffffff')
+        m.emissiveMap = m.map
+        m.emissiveIntensity = 1.4
+        m.fog = false
+      }
+      m.needsUpdate = true
+    })
+
   const enhance = (root: Group) => {
     root.traverse((o) => {
       const mesh = o as Mesh
@@ -226,6 +256,7 @@ export function MedicineScene() {
       scanner.current.position.y = CENTER_Y + MathUtils.clamp(y, -HEIGHT * 0.46, HEIGHT / 2)
       scannerMaterial.current.opacity = on * 0.9
     }
+    heart.current = act === 1 ? future : 0
     if (family.current) family.current.visible = act === 1
     if (visitor.current) visitor.current.visible = act === 0
     mood.focusSize = 34
@@ -239,8 +270,8 @@ export function MedicineScene() {
       <Nave />
       <group ref={syringe}>
         <group ref={syringeFloat} scale={1.7}>
-          {/* the needle is the model's +X end: turn it to face the water */}
-          <Model id="syringe" rotation={[0, 0, -Math.PI / 2]} />
+          {/* the needle is the model's -X end: turn it to face the water */}
+          <Model id="syringe" rotation={[0, 0, Math.PI / 2]} onModel={prepareSyringe} />
         </group>
       </group>
       <mesh ref={bead}>
@@ -262,13 +293,15 @@ export function MedicineScene() {
         </mesh>
       </group>
 
+      <Heart alpha={() => heart.current} position={portrait ? [-3.2, 14, 7] : [-7.4, 10.5, 4]} scale={portrait ? 0.6 : 1} />
+
       <group ref={visitor}>
         <Visitor position={[-1.6, 0, 15]} />
       </group>
       <group ref={family}>
-        <Visitor position={[-0.62, 0, 12]} rotation-y={-0.1} />
-        <Visitor position={[0.02, 0, 12.2]} scale={0.6} />
-        <Visitor position={[0.66, 0, 12.1]} rotation-y={0.12} scale={0.95} />
+        <Visitor look={2} position={[-0.78, 0, 12]} rotation-y={-0.1} />
+        <Visitor look={1} position={[0.02, 0, 12.2]} scale={0.96} />
+        <Visitor look={4} position={[0.82, 0, 12.1]} rotation-y={0.12} scale={0.98} />
       </group>
     </group>
   )

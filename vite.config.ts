@@ -1,10 +1,11 @@
-import { cpSync, existsSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 
 const root = import.meta.dirname
+const models = resolve(root, 'assets/models')
 
 /**
  * `assets/` sits at the project root and must stay byte-for-byte untouched, with
@@ -24,6 +25,8 @@ function museumAssets(): Plugin {
 
 export default defineConfig({
   base: './',
+  // models that may not be republished are absent from some checkouts
+  define: { __MODELS__: JSON.stringify(existsSync(models) ? readdirSync(models) : []) },
   plugins: [react(), tailwindcss(), museumAssets()],
   resolve: { alias: { "@": resolve(root, "src") } },
   build: {
